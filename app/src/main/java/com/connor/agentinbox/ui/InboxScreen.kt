@@ -131,7 +131,7 @@ private fun SectionsList(sections: InboxSections, onOpen: (String) -> Unit, onAr
 private fun SectionHeader(title: String, count: Int, open: Boolean?, onToggle: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().clickable(enabled = onToggle != null) { onToggle?.invoke() }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("$title ($count)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (open != null) Text(if (open) "  Collapse $title" else "  Expand $title", style = MaterialTheme.typography.labelMedium)
+        if (open != null) { Spacer(Modifier.padding(6.dp)); Text(if (open) "Collapse $title" else "Expand $title", style = MaterialTheme.typography.labelMedium) }
     }
     HorizontalDivider()
 }
