@@ -1,0 +1,240 @@
+package com.connor.agentinbox.ui
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import com.connor.agentinbox.data.DetailUiState
+import com.connor.agentinbox.data.InboxItem
+import com.connor.agentinbox.data.InboxSections
+import com.connor.agentinbox.data.ItemStatus
+import com.connor.agentinbox.data.ListUiState
+import com.connor.agentinbox.data.Markdown
+import com.connor.agentinbox.data.MdBlock
+import kotlinx.coroutines.flow.SharedFlow
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InboxScreen(vm: InboxViewModel, list: ListUiState, detail: DetailUiState?, openItemId: String?) {
+    val snack = remember { SnackbarHostState() }
+    LaunchedEffect(vm) { vm.errors.collect { snack.showSnackbar(it) } }
+    LaunchedEffect(vm) { vm.messages.collect { snack.showSnackbar(it) } }
+    LaunchedEffect(openItemId) { if (openItemId != null) vm.open(openItemId) }
+    if (detail != null) {
+        DetailScreen(vm = vm, detail = detail, snack = snack, onBack = { vm.clearDetail() })
+        return
+    }
+    var query by remember { mutableStateOf("") }
+    Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = {
+        TopAppBar(title = { Row(verticalAlignment = Alignment.CenterVertically) { Text("Agent Inbox"); val count = (list as? ListUiState.Ready)?.sections?.readyCount ?: 0; if (count > 0) { Spacer(Modifier.padding(4.dp)); Badge { Text(count.toString()) } } } }, actions = { IconButton(onClick = { vm.refresh(query) }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh") } })
+    }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp)) {
+            OutlinedTextField(value = query, onValueChange = { query = it; vm.search(it) }, label = { Text("Search") }, leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("search_field"))
+            when (val s = list) {
+                is ListUiState.Loading -> Text("Loading", Modifier.padding(16.dp))
+                is ListUiState.Failed -> Column(Modifier.padding(16.dp)) { Text(s.message); Button(onClick = { vm.refresh(query) }) { Text("Retry") } }
+                is ListUiState.Ready -> SectionsList(s.sections, onOpen = { vm.open(it) }, onArchive = { vm.archive(it) }, onArchiveAll = { vm.archiveAllActioned() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionsList(sections: InboxSections, onOpen: (String) -> Unit, onArchive: (String) -> Unit, onArchiveAll: () -> Unit) {
+    var actionedOpen by remember { mutableStateOf(false) }
+    var archivedOpen by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { SectionHeader("Ready", sections.ready.size, null, null) }
+        if (sections.ready.isEmpty()) item { Text("Nothing ready.", Modifier.padding(8.dp)) }
+        items(sections.ready, key = { it.id }) { ItemRow(it, onOpen) }
+        item { SectionHeader("Replied", sections.replied.size, null, null) }
+        if (sections.replied.isEmpty()) item { Text("Nothing replied.", Modifier.padding(8.dp)) }
+        items(sections.replied, key = { it.id }) { ItemRow(it, onOpen) }
+        item { SectionHeader("Actioned", sections.actioned.size, actionedOpen) { actionedOpen = !actionedOpen }; if (sections.actioned.isNotEmpty()) TextButton(onClick = onArchiveAll) { Text("Archive all") } }
+        if (actionedOpen) items(sections.actioned, key = { it.id }) { item -> SwipeArchiveRow(item, onOpen, onArchive) }
+        item { SectionHeader("Archived", sections.archived.size, archivedOpen) { archivedOpen = !archivedOpen } }
+        if (archivedOpen) items(sections.archived, key = { it.id }) { ItemRow(it, onOpen) }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, count: Int, open: Boolean?, onToggle: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = onToggle != null) { onToggle?.invoke() }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("$title ($count)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (open != null) Text(if (open) "  Collapse $title" else "  Expand $title", style = MaterialTheme.typography.labelMedium)
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun ItemRow(item: InboxItem, onOpen: (String) -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onOpen(item.id) }) {
+        Column(Modifier.padding(10.dp)) {
+            Row { Text(item.kindLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold); Spacer(Modifier.padding(6.dp)); Text(item.timeLabel, style = MaterialTheme.typography.labelMedium) }
+            Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(item.snippet, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeArchiveRow(item: InboxItem, onOpen: (String) -> Unit, onArchive: (String) -> Unit) {
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.EndToStart || v == SwipeToDismissBoxValue.StartToEnd) { onArchive(item.id); true } else false })
+    SwipeToDismissBox(state = state, backgroundContent = { Box(Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.CenterEnd) { Text("Archive") } }) { ItemRow(item, onOpen) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetailScreen(vm: InboxViewModel, detail: DetailUiState, snack: SnackbarHostState, onBack: () -> Unit) {
+    Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = { TopAppBar(title = { Text("Agent Inbox item") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }) }) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad)) {
+            when (val d = detail) {
+                is DetailUiState.Loading -> Text("Loading", Modifier.padding(16.dp))
+                is DetailUiState.Failed -> Text(d.message, Modifier.padding(16.dp))
+                is DetailUiState.Ready -> DetailContent(vm, d.item, snack)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHostState) {
+    val context = LocalContext.current
+    var replyText by remember(item.id) { mutableStateOf("") }
+    var recording by remember { mutableStateOf(false) }
+    val recorder = remember { VoiceRecorder(context) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(recording) { }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        item {
+            Row { Text(item.kindLabel, fontWeight = FontWeight.Bold); Spacer(Modifier.padding(6.dp)); Text(item.timeLabel) }
+            Text(item.title, style = MaterialTheme.typography.headlineSmall)
+            if (!item.link.isNullOrBlank()) Text("Link: " + item.link, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("item_link"))
+            if (!item.attachment.isNullOrBlank()) Text("Attachment: " + item.attachment, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("item_attachment"))
+            Spacer(Modifier.height(8.dp))
+        }
+        items(Markdown.parse(item.body)) { block -> MarkdownBlock(block) }
+        item {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; cm.setPrimaryClip(ClipData.newPlainText("Agent Inbox item", item.body)) }) { Text("Copy text") }
+                if (item.status == ItemStatus.ACTIONED) OutlinedButton(onClick = { vm.action(item.id, "unaction") }) { Text("Unaction") } else OutlinedButton(onClick = { vm.action(item.id, "actioned") }) { Text("Mark actioned") }
+                if (item.status == ItemStatus.ACTIONED) OutlinedButton(onClick = { vm.archive(item.id) }) { Text("Archive") }
+            }
+            if (item.replies.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Text("Replies", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        }
+        items(item.replies) { r -> Column(Modifier.padding(vertical = 4.dp)) { Text(r.text); if (!r.createdAt.isNullOrBlank()) Text(r.createdAt, style = MaterialTheme.typography.labelSmall) } }
+        item {
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedTextField(value = replyText, onValueChange = { replyText = it }, label = { Text("Reply") }, modifier = Modifier.fillMaxWidth().testTag("reply_field"))
+                IconButton(onClick = {
+                    if (!recording) { permLauncher.launch(Manifest.permission.RECORD_AUDIO); recorder.start(); recording = true } else { val f = recorder.stop(); recording = false; vm.transcribe(f) { text -> replyText = if (replyText.isBlank()) text else replyText + " " + text } }
+                }, modifier = Modifier.align(Alignment.BottomEnd).testTag("agent_voice_button")) { Icon(if (recording) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = if (recording) "Stop Agent voice" else "Agent voice") }
+            }
+            if (recording) Text("Recording, tap Agent voice to stop")
+            Text("agent", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = { if (replyText.isNotBlank()) { vm.reply(item.id, replyText); replyText = "" } }, modifier = Modifier.testTag("send_reply_button")) { Text("Send reply") }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun MarkdownBlock(block: MdBlock) {
+    when (block) {
+        is MdBlock.Heading -> Text(inline(block.text), style = when (block.level) { 1 -> MaterialTheme.typography.headlineSmall; 2 -> MaterialTheme.typography.titleLarge; else -> MaterialTheme.typography.titleMedium }, modifier = Modifier.padding(vertical = 6.dp))
+        is MdBlock.Paragraph -> Text(inline(block.text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+        is MdBlock.Bullet -> Text(inline("• " + block.text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp, top = 2.dp, bottom = 2.dp))
+        is MdBlock.Numbered -> Text(inline(block.text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp, top = 2.dp, bottom = 2.dp))
+        is MdBlock.Code -> Text(block.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
+        is MdBlock.Quote -> Text(inline(block.text), fontStyle = FontStyle.Italic, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp))
+        is MdBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    }
+}
+
+fun inline(text: String): AnnotatedString {
+    // Minimal inline formatting: **bold** renders bold, `code` renders
+    // monospace, markers are not shown.
+    return buildAnnotatedString {
+        var i = 0
+        while (i < text.length) {
+            when {
+                text.startsWith("**", i) -> {
+                    val end = text.indexOf("**", i + 2)
+                    if (end < 0) { append(text.substring(i)); break }
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text.substring(i + 2, end)) }
+                    i = end + 2
+                }
+                text[i] == '`' -> {
+                    val end = text.indexOf('`', i + 1)
+                    if (end < 0) { append(text.substring(i)); break }
+                    withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(text.substring(i + 1, end)) }
+                    i = end + 1
+                }
+                else -> { append(text[i]); i++ }
+            }
+        }
+    }
+}

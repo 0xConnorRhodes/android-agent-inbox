@@ -1,0 +1,5 @@
+/build
+/app/build
+/version.properties
+local.properties
+/.gradle/

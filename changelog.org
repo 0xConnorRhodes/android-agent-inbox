@@ -1,0 +1,21 @@
+* Agent Inbox v1: review inbox for the agent's finished work (v1)
+<2026-12-01 Tue>
+
+New app. List screen with Ready (newest first, count badge in the
+header), Replied, Actioned (collapsed by default), and Archived
+(collapsed by default) sections, and search over titles and bodies
+across all statuses, archived included. Detail screen renders the
+item's markdown body for reading, shows its link/attachment when
+present, and has Copy text (copies the full raw body), Mark
+actioned / Unaction, and Archive on actioned items. Replies are
+typed or dictated: the Agent voice button in the reply box records
+OGG/Opus and transcribes through the shared Groq dictation endpoint,
+landing the transcript in the box for review before sending; a sent
+reply moves the item to Replied. Actioned items archive by swipe,
+or all at once from the Actioned header's Archive all. Built
+against the real Agent Inbox API shapes (item_view in
+the API server/modules/agent_inbox.py): capitalized
+kinds, replies as {text, timestamp}, archive-actioned returning
+{archived: n}. UnifiedPush receiver registered the common way
+for filing notifications; system dark and light theme; raw error
+text in the UI on failure.

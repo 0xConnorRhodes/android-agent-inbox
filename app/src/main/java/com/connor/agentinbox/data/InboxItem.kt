@@ -1,0 +1,87 @@
+package com.connor.agentinbox.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class ItemStatus(val key: String) {
+    READY("ready"), REPLIED("replied"), ACTIONED("actioned"), ARCHIVED("archived");
+    companion object {
+        fun from(raw: String?): ItemStatus = when (raw?.lowercase()?.trim()) {
+            "replied" -> REPLIED
+            "actioned", "done", "reviewed" -> ACTIONED
+            "archived", "archive" -> ARCHIVED
+            else -> READY
+        }
+    }
+}
+
+data class Reply(val id: String, val text: String, val createdAt: String?, val author: String?)
+
+data class InboxItem(
+    val id: String, val kind: String, val title: String, val body: String,
+    val snippet: String, val status: ItemStatus, val createdAt: String?,
+    val replies: List<Reply> = emptyList(),
+    // Real API shape (modules/agent_inbox.py item_view): optional
+    // deliverable references, either may be null.
+    val link: String? = null,
+    val attachment: String? = null,
+    val source: String? = null,
+) {
+    val kindLabel: String get() = when (kind.lowercase().trim()) {
+        "draft" -> "Draft"; "document", "doc" -> "Document"; "research" -> "Research"
+        else -> kind.replaceFirstChar { it.uppercase() }.ifBlank { "Draft" }
+    }
+    val timeLabel: String get() = createdAt?.take(16)?.replace("T", " ") ?: ""
+    companion object {
+        fun parse(o: JSONObject): InboxItem {
+            val body = o.optString("body", o.optString("text", ""))
+            val snippetRaw = o.optString("snippet", "")
+            return InboxItem(
+                id = o.optString("id", o.optString("_id", "")),
+                kind = o.optString("kind", "draft"),
+                title = o.optString("title", "(untitled)"),
+                body = body,
+                snippet = snippetRaw.ifBlank { body.replace("\n", " ").take(120) },
+                status = ItemStatus.from(o.optString("status", "")),
+                createdAt = listOf("created_at", "filed_at", "createdAt", "time", "updated_at").map { o.optString(it, "") }.firstOrNull { it.isNotEmpty() && it != "null" },
+                replies = parseReplies(o.optJSONArray("replies")),
+                link = o.optString("link", "").takeIf { it.isNotEmpty() && it != "null" },
+                attachment = o.optString("attachment", "").takeIf { it.isNotEmpty() && it != "null" },
+                source = o.optString("source", "").takeIf { it.isNotEmpty() && it != "null" },
+            )
+        }
+        fun parseReplies(arr: JSONArray?): List<Reply> {
+            if (arr == null) return emptyList()
+            return (0 until arr.length()).mapNotNull { i ->
+                val r = arr.optJSONObject(i) ?: return@mapNotNull null
+                // Real API replies are {text, timestamp} only.
+                Reply(r.optString("id", "r$i"), r.optString("text", r.optString("body", "")), listOf("timestamp", "created_at", "createdAt", "time").map { r.optString(it, "") }.firstOrNull { it.isNotEmpty() && it != "null" }, r.optString("author", "").takeIf { it.isNotEmpty() && it != "null" })
+            }
+        }
+        fun parseList(json: String): List<InboxItem> {
+            val trimmed = json.trim()
+            val arr: JSONArray = if (trimmed.startsWith("[")) JSONArray(trimmed) else { val o = JSONObject(trimmed); o.optJSONArray("items") ?: o.optJSONArray("results") ?: JSONArray() }
+            return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { parse(it) } }
+        }
+        fun parseDetail(json: String): InboxItem {
+            val o = JSONObject(json.trim())
+            val inner = o.optJSONObject("item") ?: o
+            val item = parse(inner)
+            val replies = parseReplies(o.optJSONArray("replies"))
+            return if (replies.isNotEmpty() && item.replies.isEmpty()) item.copy(replies = replies) else item
+        }
+    }
+}
+
+data class InboxSections(val ready: List<InboxItem>, val replied: List<InboxItem>, val actioned: List<InboxItem>, val archived: List<InboxItem>) {
+    val readyCount: Int get() = ready.size
+    companion object {
+        fun group(items: List<InboxItem>): InboxSections = InboxSections(items.filter { it.status == ItemStatus.READY }, items.filter { it.status == ItemStatus.REPLIED }, items.filter { it.status == ItemStatus.ACTIONED }, items.filter { it.status == ItemStatus.ARCHIVED })
+    }
+}
+
+fun archiveAllActioned(ids: List<String>, archive: (String) -> Unit, onError: (String) -> Unit): List<String> {
+    val done = mutableListOf<String>()
+    for (id in ids) { try { archive(id); done.add(id) } catch (e: Exception) { onError(e.message ?: e.toString()) } }
+    return done
+}
