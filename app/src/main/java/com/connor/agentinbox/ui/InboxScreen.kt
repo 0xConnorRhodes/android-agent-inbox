@@ -6,7 +6,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +55,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -80,6 +88,9 @@ fun InboxScreen(vm: InboxViewModel, list: ListUiState, detail: DetailUiState?, o
     LaunchedEffect(vm) { vm.messages.collect { snack.showSnackbar(it) } }
     LaunchedEffect(openItemId) { if (openItemId != null) vm.open(openItemId) }
     if (detail != null) {
+        // System Back returns to the list, not out of the app: the
+        // detail is Compose state, not a separate activity.
+        androidx.activity.compose.BackHandler { vm.clearDetail() }
         DetailScreen(vm = vm, detail = detail, snack = snack, onBack = { vm.clearDetail() })
         return
     }
@@ -157,6 +168,7 @@ private fun DetailScreen(vm: InboxViewModel, detail: DetailUiState, snack: Snack
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHostState) {
     val context = LocalContext.current
@@ -188,11 +200,34 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             Spacer(Modifier.height(12.dp))
             Box(Modifier.fillMaxWidth()) {
                 OutlinedTextField(value = replyText, onValueChange = { replyText = it }, label = { Text("Reply") }, modifier = Modifier.fillMaxWidth().testTag("reply_field"))
-                IconButton(onClick = {
-                    if (!recording) { permLauncher.launch(Manifest.permission.RECORD_AUDIO); recorder.start(); recording = true } else { val f = recorder.stop(); recording = false; vm.transcribe(f) { text -> replyText = if (replyText.isBlank()) text else replyText + " " + text } }
-                }, modifier = Modifier.align(Alignment.BottomEnd).testTag("agent_voice_button")) { Icon(if (recording) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = if (recording) "Stop Agent voice" else "Agent voice") }
+                // Agent voice button (Connor's settled behaviour,
+                // 2026-12-01): RED while recording. Tap starts, tap
+                // again stops and sends: the clip goes to the shared
+                // Groq transcription pipeline behind the Assistant
+                // Proxy the dictation route flow (the pipeline's transcribe
+                // endpoint, POST /agent/dictation/transcribe, returns
+                // the text the dictation route itself delivers onward), and
+                // the transcript is submitted directly as the reply,
+                // moving the item to Replied. It never lands in the
+                // reply text box. Long press while recording CANCELS:
+                // the audio is discarded and nothing is sent.
+                Box(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (recording) Color(0xFFC62828) else MaterialTheme.colorScheme.surfaceVariant)
+                        .combinedClickable(
+                            onClick = {
+                                if (!recording) { permLauncher.launch(Manifest.permission.RECORD_AUDIO); recorder.start(); recording = true }
+                                else { val f = recorder.stop(); recording = false; vm.transcribe(f) { text -> vm.reply(item.id, text) } }
+                            },
+                            onLongClick = { if (recording) { recorder.cancel(); recording = false } },
+                        )
+                        .semantics { contentDescription = if (recording) "Stop Agent voice" else "Agent voice" }
+                        .testTag("agent_voice_button"),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (recording) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = null, tint = if (recording) Color.White else MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            if (recording) Text("Recording, tap Agent voice to stop")
+            if (recording) Text("Recording, tap Agent voice to stop, long press to cancel")
             Text("agent", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             Button(onClick = { if (replyText.isNotBlank()) { vm.reply(item.id, replyText); replyText = "" } }, modifier = Modifier.testTag("send_reply_button")) { Text("Send reply") }

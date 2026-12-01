@@ -32,12 +32,18 @@ three headers.
 ## Voice replies
 
 The detail reply box has a Agent voice button (bottom right of the
-reply field, the Notes app pattern): tap to record, tap again to
-stop. Recording is OGG/Opus via MediaRecorder, transcribed through
-the shared Groq dictation pipeline, `POST
-/agent/dictation/transcribe` with `x-dictation-token` (sops
-service/dictationToken, the shared dictation pattern). The transcript lands
-in the reply box for review before sending.
+reply field, the Notes app pattern). The button goes red while
+recording. Tap to record, tap again to stop and send. A long press
+while recording cancels: the audio is discarded and nothing is
+sent. Recording is OGG/Opus via MediaRecorder. On stop the clip is
+transcribed through the shared Groq pipeline behind the Assistant
+Proxy the dictation route flow (the dictation module transcribes through
+modules/groq_transcribe in-process; that module HTTP endpoint,
+`POST /agent/dictation/transcribe` with `x-dictation-token`, the configured
+service/dictationToken, is the route that returns the transcript text,
+which the dictation route itself delivers onward instead of returning).
+The transcript is submitted directly as the item reply, moving the
+item to Replied. It never lands in the reply text box.
 
 ## Notifications
 

@@ -8,10 +8,12 @@ across all statuses, archived included. Detail screen renders the
 item's markdown body for reading, shows its link/attachment when
 present, and has Copy text (copies the full raw body), Mark
 actioned / Unaction, and Archive on actioned items. Replies are
-typed or dictated: the Agent voice button in the reply box records
-OGG/Opus and transcribes through the shared Groq dictation endpoint,
-landing the transcript in the box for review before sending; a sent
-reply moves the item to Replied. Actioned items archive by swipe,
+typed or dictated: the Agent voice button in the reply box goes
+red while recording, records OGG/Opus, and on stop transcribes
+through the shared Groq pipeline and submits the transcript
+directly as the reply (no edit-in-the-box step); a long press
+while recording cancels and discards the audio. A sent reply
+moves the item to Replied. Actioned items archive by swipe,
 or all at once from the Actioned header's Archive all. Built
 against the real Agent Inbox API shapes (item_view in
 the API server/modules/agent_inbox.py): capitalized

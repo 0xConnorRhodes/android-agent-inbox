@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # agent_inbox write-actions: typed reply moves the Dana item to
-# Replied, voice reply (stubbed transcription) lands in the reply box
-# and sends, mark actioned, unaction (back to Replied, it has
+# Replied, voice reply: long press cancels (nothing sent), a normal
+# stop submits the stubbed transcript directly as the reply, mark
+# actioned, unaction (back to Replied, it has
 # replies), swipe an Actioned item to archive it, Archive all from
 # the Actioned header, and search finds an archived item. Every
 # transition is verified against the backend double's state, not
@@ -46,19 +47,32 @@ assert_status "$DANA" "replied"
 AI_ITEM "$DANA" | grep -q "TypedReply$RUN_ID" || fail "typed reply not stored on the item"
 echo "e2e: typed reply stored, item replied"
 
-# --- voice reply: stubbed transcription lands in the box --------------
-# The detail reloads after the reply; the voice flow is driven on the
-# replied item: tap Agent voice, tap again to stop, transcript must
-# appear in the reply box before sending.
+# --- voice reply: long press cancels, stop sends directly -------------
+# Settled behaviour (2026-12-01): the button is red while recording,
+# a long press cancels (audio discarded, nothing sent), and a normal
+# stop transcribes through the stubbed pipeline endpoint and submits
+# the transcript directly as the reply. No edit-in-the-box step.
+REPLIES_BEFORE=$(AI_ITEM "$DANA" | grep -o '"text"' | wc -l)
+e2e_tap_desc "Agent voice"
+sleep 2
+e2e_wait_text "Recording, tap Agent voice to stop, long press to cancel" 10
+read -r VX1 VY1 VX2 VY2 <<< "$(e2e_node_bounds "Stop Agent voice")"
+VCX=$(( (VX1 + VX2) / 2 )); VCY=$(( (VY1 + VY2) / 2 ))
+adb_e shell input swipe "$VCX" "$VCY" "$VCX" "$VCY" 1200
+sleep 2
+e2e_wait_gone "Recording, tap Agent voice to stop" 10
+[ "$(AI_ITEM "$DANA" | grep -o '"text"' | wc -l)" = "$REPLIES_BEFORE" ] || fail "long-press cancel sent a reply"
+echo "e2e: long-press cancel discarded the recording"
 e2e_tap_desc "Agent voice"
 sleep 2
 e2e_tap_desc "Stop Agent voice"
+# Direct submit: the transcript appears as a stored reply, never as
+# editable text first; the item stays Replied.
 e2e_wait_text "Stubbed voice reply transcript" 20
-e2e_tap_text "Send reply"
-sleep 2
+sleep 1
 assert_status "$DANA" "replied"
 AI_ITEM "$DANA" | grep -q "Stubbed voice reply transcript" || fail "voice transcript reply not stored"
-echo "e2e: voice reply stored"
+echo "e2e: voice reply submitted directly and stored"
 
 # --- mark actioned, then unaction --------------------------------------
 e2e_wait_text "Mark actioned" 15

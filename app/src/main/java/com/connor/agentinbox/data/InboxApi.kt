@@ -53,6 +53,14 @@ class InboxApi(
         // x-api-key (master serverKey, this app's key), x-agent-inbox-token,
         // or x-extra-auth-header unlocks every route.
         val req = Request.Builder().url(baseUrl + path).header("x-api-key", key).header("x-agent-inbox-token", key).header("x-extra-auth-header", BuildConfig.EXTRA_AUTH_TOKEN).apply { if (body != null) post(body.toString().toRequestBody(jsonType)) else get() }.build()
-        try { client.newCall(req).execute().use { resp -> val text = resp.body?.string().orEmpty(); if (!resp.isSuccessful) throw ApiException(resp.code, text); return text } } catch (e: ApiException) { throw e }
+        // GETs retry once on a transient connect failure: a stale pooled
+        // connection to a keep-alive server can surface as 'Failed to
+        // connect' on the first reuse (seen in e2e against the local
+        // double, 2026-12-01). POSTs are never retried blindly.
+        var lastIo: java.io.IOException? = null
+        for (attempt in 0..1) {
+            try { client.newCall(req).execute().use { resp -> val text = resp.body?.string().orEmpty(); if (!resp.isSuccessful) throw ApiException(resp.code, text); return text } } catch (e: ApiException) { throw e } catch (e: java.io.IOException) { lastIo = e; if (body != null) throw e; try { Thread.sleep(300) } catch (_: InterruptedException) { } }
+        }
+        throw lastIo ?: java.io.IOException("request failed")
     }
 }
