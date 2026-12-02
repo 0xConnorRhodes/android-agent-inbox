@@ -106,6 +106,12 @@ class InboxRepository(context: Context, private val api: InboxApi = InboxApi()) 
             try { api.archiveAllActioned(); _messages.tryEmit("Archived all actioned"); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
         }
     }
+    fun registerPush(deviceId: String, endpoint: String) {
+        scope.launch { try { api.registerPush(deviceId, endpoint) } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) } }
+    }
+    fun unregisterPush(deviceId: String) {
+        scope.launch { try { api.unregisterPush(deviceId) } catch (_: Exception) { } }
+    }
     fun transcribe(file: File, onText: (String) -> Unit) {
         scope.launch {
             try { val text = api.transcribe(file); if (text.isBlank()) _errors.tryEmit("Transcription returned empty text") else onText(text) } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }

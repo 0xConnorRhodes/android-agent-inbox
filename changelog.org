@@ -1,3 +1,21 @@
+* Agent Inbox: push notification on filing and on revision, tap opens the item
+<2026-12-02 Wed>
+
+The API now notifies on revision as well as on filing. The app
+registers its UnifiedPush endpoint with the API
+(POST /agent/agent-inbox/push/register, the common pattern;
+re-shipped on every app open), and the API POSTs a JSON payload
+{item_id, title, kind, event} to every registered endpoint when
+an item is filed (event=created) or revised (event=updated). The
+app posts a notification titled with the item title (heading
+"Agent Inbox: updated" for a revision) whose tap opens that
+item's detail screen. When no endpoint is registered, the API
+falls back to the shared ntfy topic, now with the item's
+agentinbox://item/<id> deep link as the click URL instead of the
+web page, so that tap opens the item in the app too. A new e2e
+scenario (deep-link.sh) proves the deep link lands on the detail
+screen.
+
 * Agent Inbox v4: timeline launcher icon
 <2026-12-02 Wed>
 

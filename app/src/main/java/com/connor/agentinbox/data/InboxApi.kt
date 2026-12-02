@@ -39,10 +39,14 @@ class InboxApi(
     fun reply(id: String, text: String) { call("items/" + Uri.encode(id) + "/reply", JSONObject().put("text", text)) }
     fun action(id: String, action: String) { call("items/" + Uri.encode(id) + "/" + action, JSONObject()) }
     fun archiveAllActioned() { call("archive-actioned", JSONObject()) }
-    // No push/register route in the real API: filing notifications are
-    // published server-side to the ntfy topic (modules/agent_inbox_api.py
-    // send_filing_notification). The app only registers locally with its
-    // UnifiedPush distributor (push/PushService.kt).
+    // Push registration (modules/agent_inbox_api.py /push/register,
+    // the common pattern): the server POSTs a JSON item payload to
+    // this endpoint when an item is filed or revised, and
+    // push/PushService.kt turns it into a notification that opens
+    // that item. Registration is idempotent; the server upserts by
+    // device_id.
+    fun registerPush(deviceId: String, endpoint: String) { call("push/register", JSONObject().put("device_id", deviceId).put("endpoint", endpoint)) }
+    fun unregisterPush(deviceId: String) { call("push/unregister", JSONObject().put("device_id", deviceId)) }
     fun transcribe(file: File): String {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", file.name, file.asRequestBody("audio/ogg".toMediaType())).build()
         val req = Request.Builder().url(dictationUrl).header("x-dictation-token", dictationToken).post(body).build()

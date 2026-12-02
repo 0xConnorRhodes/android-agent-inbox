@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         openItemId = extractItemId(intent)
         PushRegistrar.register(this)
+        PushRegistrar.shipSavedEndpoint(this)
         setContent {
             val dark = isSystemInDarkTheme()
             AgentInboxTheme(darkTheme = dark) {
