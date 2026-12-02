@@ -1,3 +1,13 @@
+* Agent Inbox v4: timeline launcher icon
+<2026-12-02 Wed>
+
+Adopts the timeline launcher icon: dots on a teal thread #5EEAD4 at x=40 beside
+bars ending 74/68/62 in #FFFFFF / #B7D6D3 / #6FADA8, with three
+state dots at y=38/52/66, on teal #0F766E (was #1D4ED8). Same
+one-tint monochrome rendering as the platform icon style. The glyph
+fits the radius-31 safe circle, verified masked in the launcher
+on the AVD, folded and unfolded.
+
 * Agent Inbox v3: voice reply permission-first fix
 <2026-12-01 Tue>
 
