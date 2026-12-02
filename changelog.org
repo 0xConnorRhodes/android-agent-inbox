@@ -1,3 +1,27 @@
+* Agent Inbox v3: voice reply permission-first fix
+<2026-12-01 Tue>
+
+Voice replies failed on a fresh install with Groq HTTP 400
+invalid_media_file: the detail screen launched the RECORD_AUDIO
+permission request and started the recorder in the same tap, the
+recorder start failed without the grant, the failure was
+swallowed, and stop() uploaded a 1-byte placeholder file. Fixed
+the way the Notes app voice overlay does it, all three
+layers. Permission is checked before recording: without the grant
+a tap only remembers the intent and launches the request, and
+recording starts from the grant callback; a denial shows an
+error and no recording state. A failed recorder start surfaces
+the raw error and never enters the recording state, and there is
+no placeholder file ever: stop() uploads only a non-empty clip,
+an empty one is deleted and reported, nothing sent. Haptics now
+match Notes exactly: a LongPress tick on record start, a tick
+when a recording stops and sends, and a double tick (70ms apart)
+when a long press arms the cancel. The e2e voice scenario was
+reworked to prove it: RECORD_AUDIO is no longer pre-granted, the
+deny path shows recording never started and the stub transcribe
+route was never hit, the grant path starts recording only after
+the grant, and the success path uploads exactly once.
+
 * Agent Inbox v1: review inbox for the agent's finished work (v1)
 <2026-12-01 Tue>
 

@@ -45,6 +45,18 @@ which the dictation route itself delivers onward instead of returning).
 The transcript is submitted directly as the item reply, moving the
 item to Replied. It never lands in the reply text box.
 
+Permission and failure handling follow the Notes app
+voice overlay, the reference implementation. The grant is
+checked before recording: without it a tap only launches the
+permission request and recording starts from the grant callback;
+a denial shows an error and starts nothing. A failed recorder
+start surfaces the raw error and never enters the recording
+state, and there is no placeholder file: stop uploads only a
+non-empty clip, an empty one is deleted and reported instead.
+Haptics match Notes: a LongPress tick on record start, a tick
+when a recording stops and sends, and a double tick (tick, 70ms,
+tick) when a long press arms the cancel.
+
 ## Notifications
 
 Filing notifications are published server-side to the ntfy topic

@@ -31,7 +31,9 @@ type_into() { # field-text-to-tap typed-text
 
 ai_start_backend
 adb_e shell am force-stop "$PKG"
-adb_e shell pm grant "$PKG" android.permission.RECORD_AUDIO 2>/dev/null || true
+# NOTE: RECORD_AUDIO is deliberately NOT pre-granted. The voice
+# section below drives the fresh-install permission flow (deny, then
+# grant) exactly as a first real use hits it.
 adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 AI_SEED "$(ai_seed_items "$RUN_ID")"
 AI_LAUNCH
@@ -47,31 +49,60 @@ assert_status "$DANA" "replied"
 AI_ITEM "$DANA" | grep -q "TypedReply$RUN_ID" || fail "typed reply not stored on the item"
 echo "e2e: typed reply stored, item replied"
 
-# --- voice reply: long press cancels, stop sends directly -------------
-# Settled behaviour (2026-12-01): the button is red while recording,
-# a long press cancels (audio discarded, nothing sent), and a normal
-# stop transcribes through the stubbed pipeline endpoint and submits
-# the transcript directly as the reply. No edit-in-the-box step.
+# --- voice reply: fresh-install permission flow, cancel, direct send --
+# Fixed behaviour (2026-12-01, the Notes voice overlay behaviour):
+# permission is checked BEFORE recording and recording starts only
+# from the grant callback; a denied or failed recording uploads
+# nothing (the old build started in the same tap as the permission
+# request, swallowed the failure, and uploaded a 1-byte placeholder
+# that Groq rejected with invalid_media_file). Transcribe hits on
+# the stub are counted in the backend log as the upload proof.
+transcribe_hits() { grep -c 'POST /agent/dictation/transcribe' "$AI_LOG" 2>/dev/null || true; }
+tap_dont_allow() { e2e_tap_text "Don't allow" 2>/dev/null || e2e_tap_text "Don’t allow"; }
 REPLIES_BEFORE=$(AI_ITEM "$DANA" | grep -o '"text"' | wc -l)
+[ "$(transcribe_hits)" = "0" ] || fail "transcribe stub hit before any voice flow"
+# 1) Deny: tap shows the system dialog, recording must NOT have
+#    started behind it, denial shows the error, nothing uploads.
 e2e_tap_desc "Agent voice"
-sleep 2
-e2e_wait_text "Recording, tap Agent voice to stop, long press to cancel" 10
+e2e_wait_text "While using the app" 15
+if e2e_text_on_screen "Recording, tap Agent voice to stop"; then
+    fail "recording started before the permission grant"
+fi
+tap_dont_allow
+e2e_wait_text "Microphone permission denied, recording not started" 15
+[ "$(transcribe_hits)" = "0" ] || fail "denied recording uploaded audio"
+[ "$(AI_ITEM "$DANA" | grep -o '"text"' | wc -l)" = "$REPLIES_BEFORE" ] || fail "denied recording changed the item"
+echo "e2e: permission denied, error shown, nothing uploaded"
+# 2) Grant: recording starts only after the grant callback fires.
+e2e_tap_desc "Agent voice"
+e2e_wait_text "While using the app" 15
+if e2e_text_on_screen "Recording, tap Agent voice to stop"; then
+    fail "recording started before the permission grant (grant run)"
+fi
+e2e_tap_text "While using the app"
+e2e_wait_text "Recording, tap Agent voice to stop, long press to cancel" 15
+echo "e2e: recording started only after the grant"
+# 3) Long press cancels: audio discarded, nothing sent.
 read -r VX1 VY1 VX2 VY2 <<< "$(e2e_node_bounds "Stop Agent voice")"
 VCX=$(( (VX1 + VX2) / 2 )); VCY=$(( (VY1 + VY2) / 2 ))
 adb_e shell input swipe "$VCX" "$VCY" "$VCX" "$VCY" 1200
 sleep 2
 e2e_wait_gone "Recording, tap Agent voice to stop" 10
+[ "$(transcribe_hits)" = "0" ] || fail "long-press cancel uploaded audio"
 [ "$(AI_ITEM "$DANA" | grep -o '"text"' | wc -l)" = "$REPLIES_BEFORE" ] || fail "long-press cancel sent a reply"
 echo "e2e: long-press cancel discarded the recording"
+# 4) Success: permission now granted, tap starts at once; a normal
+#    stop transcribes through the stub and submits the transcript
+#    directly as the reply. Exactly one upload.
 e2e_tap_desc "Agent voice"
+e2e_wait_text "Recording, tap Agent voice to stop, long press to cancel" 15
 sleep 2
 e2e_tap_desc "Stop Agent voice"
-# Direct submit: the transcript appears as a stored reply, never as
-# editable text first; the item stays Replied.
 e2e_wait_text "Stubbed voice reply transcript" 20
 sleep 1
 assert_status "$DANA" "replied"
 AI_ITEM "$DANA" | grep -q "Stubbed voice reply transcript" || fail "voice transcript reply not stored"
+[ "$(transcribe_hits)" = "1" ] || fail "expected exactly one transcribe upload, got $(transcribe_hits)"
 echo "e2e: voice reply submitted directly and stored"
 
 # --- mark actioned, then unaction --------------------------------------

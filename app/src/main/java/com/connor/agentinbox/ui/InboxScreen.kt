@@ -2,6 +2,7 @@ package com.connor.agentinbox.ui
 
 import android.Manifest
 import android.content.ClipData
+import android.content.pm.PackageManager
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +61,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -71,11 +75,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.connor.agentinbox.data.DetailUiState
 import com.connor.agentinbox.data.InboxItem
 import com.connor.agentinbox.data.InboxSections
 import com.connor.agentinbox.data.ItemStatus
 import com.connor.agentinbox.data.ListUiState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.connor.agentinbox.data.Markdown
 import com.connor.agentinbox.data.MdBlock
 import kotlinx.coroutines.flow.SharedFlow
@@ -174,9 +181,36 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
     val context = LocalContext.current
     var replyText by remember(item.id) { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
+    var voiceError by remember { mutableStateOf<String?>(null) }
     val recorder = remember { VoiceRecorder(context) }
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(recording) { }
+    // Haptics identical to Notes voice overlay: a LongPress
+    // tick on record start, a tick when a recording stops and sends,
+    // and a double tick (tick, 70ms, tick) when a long press arms
+    // the cancel.
+    val haptics = LocalHapticFeedback.current
+    val uiScope = rememberCoroutineScope()
+    fun tick() = haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    fun doubleTick() { uiScope.launch { tick(); delay(70); tick() } }
+    fun startVoice() {
+        val err = recorder.start()
+        if (err != null) { voiceError = err; return }
+        voiceError = null
+        recording = true
+        tick()
+    }
+    // Permission BEFORE recording (Notes tapIdle): a tap without the
+    // grant only remembers the intent and launches the request;
+    // recording starts in the grant callback, never in the same tap.
+    var pendingRecord by remember { mutableStateOf(false) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && pendingRecord) startVoice()
+        if (!granted) voiceError = "Microphone permission denied, recording not started"
+        pendingRecord = false
+    }
+    fun tapVoice() {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (granted) startVoice() else { pendingRecord = true; permLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+    }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         item {
             Row { Text(item.kindLabel, fontWeight = FontWeight.Bold); Spacer(Modifier.padding(6.dp)); Text(item.timeLabel) }
@@ -217,10 +251,14 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
                         .background(if (recording) Color(0xFFC62828) else MaterialTheme.colorScheme.surfaceVariant)
                         .combinedClickable(
                             onClick = {
-                                if (!recording) { permLauncher.launch(Manifest.permission.RECORD_AUDIO); recorder.start(); recording = true }
-                                else { val f = recorder.stop(); recording = false; vm.transcribe(f) { text -> vm.reply(item.id, text) } }
+                                if (!recording) tapVoice()
+                                else {
+                                    val f = recorder.stop(); recording = false
+                                    if (f != null) { tick(); vm.transcribe(f) { text -> vm.reply(item.id, text) } }
+                                    else voiceError = "Recording was empty, nothing sent"
+                                }
                             },
-                            onLongClick = { if (recording) { recorder.cancel(); recording = false } },
+                            onLongClick = { if (recording) { doubleTick(); recorder.cancel(); recording = false } },
                         )
                         .semantics { contentDescription = if (recording) "Stop Agent voice" else "Agent voice" }
                         .testTag("agent_voice_button"),
@@ -228,6 +266,7 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
                 ) { Icon(if (recording) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = null, tint = if (recording) Color.White else MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (recording) Text("Recording, tap Agent voice to stop, long press to cancel")
+            voiceError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("voice_error")) }
             Text("agent", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             Button(onClick = { if (replyText.isNotBlank()) { vm.reply(item.id, replyText); replyText = "" } }, modifier = Modifier.testTag("send_reply_button")) { Text("Send reply") }
