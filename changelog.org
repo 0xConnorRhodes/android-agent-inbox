@@ -1,3 +1,12 @@
+* Agent Inbox: new app icon, three sheets on slate
+<2026-12-02 Wed>
+
+The launcher icon is now three stacked white sheets with a
+folded corner and text lines, on a slate (#334155) background,
+replacing the teal timeline icon. The glyph stays inside the
+adaptive icon safe circle, and the monochrome layer carries the
+same three-sheet glyph for themed icons.
+
 * Agent Inbox: anchored comments on drafts
 <2026-12-02 Wed>
 
