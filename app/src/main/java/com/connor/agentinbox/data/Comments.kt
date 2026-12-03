@@ -24,6 +24,17 @@ fun appendChip(current: String, chip: String): String {
     }
 }
 
+/** Characters of a quoted passage the comment editor sheet shows.
+ *  The stored comment always carries the full quote; the sheet
+ *  truncates its display so a long selection cannot push the
+ *  chips, field, and actions out of the sheet (the sheet is sized
+ *  to its content and never scrolls). */
+const val QUOTE_PREVIEW_CHARS = 240
+
+fun quotePreview(quote: String): String =
+    if (quote.length <= QUOTE_PREVIEW_CHARS) quote
+    else quote.take(QUOTE_PREVIEW_CHARS).trimEnd() + "…"
+
 /** The reply contract: a send is valid with a non-empty general
  *  text OR at least one comment with non-empty quote and text. */
 fun canSendReply(text: String, comments: List<DraftComment>): Boolean =

@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -37,6 +39,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,7 +58,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,12 +70,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -82,6 +97,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -92,6 +108,7 @@ import com.connor.agentinbox.data.InboxItem
 import com.connor.agentinbox.data.appendChip
 import com.connor.agentinbox.data.canSendReply
 import com.connor.agentinbox.data.formatReplyPreview
+import com.connor.agentinbox.data.quotePreview
 import com.connor.agentinbox.data.InboxSections
 import com.connor.agentinbox.data.ItemStatus
 import com.connor.agentinbox.data.ListUiState
@@ -228,6 +245,20 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
     val selStart = minOf(bodyValue.selection.start, bodyValue.selection.end)
     val selEnd = maxOf(bodyValue.selection.start, bodyValue.selection.end)
     val selectedText = if (selEnd > selStart) bodyValue.annotatedString.text.substring(selStart, selEnd).trim() else ""
+    // Selection toolbar for the body field: the stock Copy / Select
+    // all actions plus Add comment, which opens the comment editor
+    // sheet in place (Connor, 2026-12-02). The callback is refreshed
+    // every recomposition so it always reads the live selection.
+    // The list state is hoisted and explicit so opening or closing
+    // the sheet never moves the scroll position.
+    val detailListState = rememberLazyListState()
+    var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
+    val annotateToolbar = remember { AnnotateTextToolbar() }
+    SideEffect {
+        annotateToolbar.onAddComment = {
+            if (selectedText.isNotBlank()) { editorQuote = selectedText; editorIndex = null; editorText = "" }
+        }
+    }
     // Haptics identical to Notes voice overlay: a LongPress
     // tick on record start, a tick when a recording stops and sends,
     // and a double tick (tick, 70ms, tick) when a long press arms
@@ -256,8 +287,8 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (granted) startVoice() else { pendingRecord = true; permLauncher.launch(Manifest.permission.RECORD_AUDIO) }
     }
-    Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+    Box(Modifier.fillMaxSize().onGloballyPositioned { overlayOrigin = it.positionInRoot() }) {
+    LazyColumn(state = detailListState, modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         item {
             Row { Text(item.kindLabel, fontWeight = FontWeight.Bold); Spacer(Modifier.padding(6.dp)); Text(item.timeLabel) }
             Text(item.title, style = MaterialTheme.typography.headlineSmall)
@@ -271,17 +302,8 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             // long-press selection (native handles) is observable
             // here and can become an anchored comment. Passages with
             // pending comments carry a highlight span.
-            BasicTextField(value = bodyValue, onValueChange = { bodyValue = it }, readOnly = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface), modifier = Modifier.fillMaxWidth().testTag("item_body"))
-        }
-        if (selectedText.isNotBlank()) {
-            item {
-                Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text("Selected: \"" + selectedText.take(160) + "\"", style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic)
-                        Spacer(Modifier.height(6.dp))
-                        Button(onClick = { editorQuote = selectedText; editorIndex = null; editorText = "" }, modifier = Modifier.testTag("add_comment_button")) { Text("Add comment") }
-                    }
-                }
+            CompositionLocalProvider(LocalTextToolbar provides annotateToolbar) {
+                BasicTextField(value = bodyValue, onValueChange = { bodyValue = it }, readOnly = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface), modifier = Modifier.fillMaxWidth().testTag("item_body"))
             }
         }
         item {
@@ -362,13 +384,18 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             Spacer(Modifier.height(24.dp))
         }
     }
+    SelectionToolbarMenu(annotateToolbar, overlayOrigin)
     val sheetQuote = editorQuote
     if (sheetQuote != null) {
+        // The editor opens with the comment field focused and the
+        // keyboard up, so Connor types immediately (brief, 2026-12-02).
+        val editorFocus = remember { FocusRequester() }
+        LaunchedEffect(sheetQuote) { delay(200); editorFocus.requestFocus() }
         ModalBottomSheet(onDismissRequest = { editorQuote = null }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Text(if (editorIndex != null) "Edit comment" else "Add comment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
-                Text("\"" + sheetQuote + "\"", style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, modifier = Modifier.testTag("comment_editor_quote"))
+                Text("\"" + quotePreview(sheetQuote) + "\"", style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("comment_editor_quote"))
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     COMMENT_CHIPS.take(2).forEach { chip -> AssistChip(onClick = { editorText = appendChip(editorText, chip) }, label = { Text(chip) }) }
@@ -377,16 +404,79 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
                     COMMENT_CHIPS.drop(2).forEach { chip -> AssistChip(onClick = { editorText = appendChip(editorText, chip) }, label = { Text(chip) }) }
                 }
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(value = editorText, onValueChange = { editorText = it }, label = { Text("Comment") }, modifier = Modifier.fillMaxWidth().testTag("comment_editor_field"))
+                OutlinedTextField(value = editorText, onValueChange = { editorText = it }, label = { Text("Comment") }, modifier = Modifier.fillMaxWidth().focusRequester(editorFocus).testTag("comment_editor_field"))
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { editorQuote = null }) { Text("Cancel") }
-                    Button(onClick = { val c = DraftComment(sheetQuote, editorText.trim()); pendingComments = if (editorIndex != null) pendingComments.mapIndexed { j, old -> if (j == editorIndex) c else old } else pendingComments + c; editorQuote = null }, enabled = editorText.isNotBlank(), modifier = Modifier.testTag("comment_save_button")) { Text("Save comment") }
+                    Button(onClick = { val c = DraftComment(sheetQuote, editorText.trim()); pendingComments = if (editorIndex != null) pendingComments.mapIndexed { j, old -> if (j == editorIndex) c else old } else pendingComments + c; editorQuote = null }, enabled = editorText.isNotBlank(), modifier = Modifier.testTag("comment_save_button")) { Text(if (editorIndex != null) "Save comment" else "Add") }
                 }
                 Spacer(Modifier.height(24.dp))
             }
         }
     }
+    }
+}
+
+/** Selection toolbar for the detail body: the stock Copy / Select
+ *  all actions plus Add comment, which opens the comment editor
+ *  sheet for the current selection without any scrolling (Connor,
+ *  2026-12-02). The stock Android text toolbar cannot grow custom
+ *  actions, so this implementation keeps the menu state and
+ *  [SelectionToolbarMenu] renders it as an overlay card anchored
+ *  to the selection rect (which arrives in root coordinates). */
+private class AnnotateTextToolbar : TextToolbar {
+    class Menu(
+        val rect: Rect,
+        val onCopy: (() -> Unit)?,
+        val onPaste: (() -> Unit)?,
+        val onCut: (() -> Unit)?,
+        val onSelectAll: (() -> Unit)?,
+    )
+
+    var menu by mutableStateOf<Menu?>(null)
+        private set
+    var onAddComment: () -> Unit = {}
+
+    override var status: TextToolbarStatus by mutableStateOf(TextToolbarStatus.Hidden)
+        private set
+
+    override fun showMenu(
+        rect: Rect,
+        onCopyRequested: (() -> Unit)?,
+        onPasteRequested: (() -> Unit)?,
+        onCutRequested: (() -> Unit)?,
+        onSelectAllRequested: (() -> Unit)?,
+    ) {
+        menu = Menu(rect, onCopyRequested, onPasteRequested, onCutRequested, onSelectAllRequested)
+        status = TextToolbarStatus.Shown
+    }
+
+    override fun hide() {
+        menu = null
+        status = TextToolbarStatus.Hidden
+    }
+}
+
+@Composable
+private fun SelectionToolbarMenu(toolbar: AnnotateTextToolbar, overlayOrigin: Offset) {
+    val menu = toolbar.menu ?: return
+    val density = LocalDensity.current
+    val gapPx = with(density) { 6.dp.roundToPx() }
+    val estHeightPx = with(density) { 52.dp.roundToPx() }
+    val x = (menu.rect.left - overlayOrigin.x).toInt().coerceAtLeast(0)
+    val above = (menu.rect.top - overlayOrigin.y).toInt() - estHeightPx - gapPx
+    val y = (if (above >= 0) above else (menu.rect.bottom - overlayOrigin.y).toInt() + gapPx).coerceAtLeast(0)
+    Card(
+        modifier = Modifier.offset { IntOffset(x, y) }.testTag("selection_toolbar"),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (menu.onCopy != null) TextButton(onClick = { menu.onCopy.invoke(); toolbar.hide() }, modifier = Modifier.testTag("selection_copy")) { Text("Copy") }
+            if (menu.onCut != null) TextButton(onClick = { menu.onCut.invoke(); toolbar.hide() }, modifier = Modifier.testTag("selection_cut")) { Text("Cut") }
+            if (menu.onPaste != null) TextButton(onClick = { menu.onPaste.invoke() }, modifier = Modifier.testTag("selection_paste")) { Text("Paste") }
+            if (menu.onSelectAll != null) TextButton(onClick = { menu.onSelectAll.invoke() }, modifier = Modifier.testTag("selection_select_all")) { Text("Select all") }
+            TextButton(onClick = { toolbar.onAddComment(); toolbar.hide() }, modifier = Modifier.testTag("selection_add_comment")) { Text("Add comment") }
+        }
     }
 }
 

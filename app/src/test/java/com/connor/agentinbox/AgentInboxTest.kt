@@ -11,6 +11,7 @@ import com.connor.agentinbox.data.archiveAllActioned
 import com.connor.agentinbox.data.canSendReply
 import com.connor.agentinbox.data.formatCommentsMessage
 import com.connor.agentinbox.data.formatReplyPreview
+import com.connor.agentinbox.data.quotePreview
 import com.connor.agentinbox.data.replyPayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -37,5 +38,6 @@ class AgentInboxTest {
     @Test fun chipAppendsPhraseOnce() { assertEquals("Rewrite this.", appendChip("", "Rewrite this")); assertEquals("Fix the ending. Rewrite this.", appendChip("Fix the ending", "Rewrite this")); assertEquals("Fix the ending. Rewrite this.", appendChip("Fix the ending. Rewrite this.", "Rewrite this")); assertEquals("Shorten this.", appendChip("", "Shorten this.")) }
     @Test fun sendValidationFollowsContract() { assertTrue(!canSendReply("", emptyList())); assertTrue(!canSendReply("  ", listOf(DraftComment("", "x")))); assertTrue(canSendReply("hello", emptyList())); assertTrue(canSendReply("", listOf(DraftComment("q", "t")))) }
     @Test fun replyPayloadShape() { val commentsOnly = replyPayload("", listOf(DraftComment("q1", "t1"))); assertTrue(!commentsOnly.has("text")); assertEquals(1, commentsOnly.getJSONArray("comments").length()); assertEquals("q1", commentsOnly.getJSONArray("comments").getJSONObject(0).getString("quote")); val both = replyPayload(" general ", listOf(DraftComment("q", "t"))); assertEquals("general", both.getString("text")); assertEquals(1, both.getJSONArray("comments").length()); val plain = replyPayload("hi", emptyList()); assertEquals("hi", plain.getString("text")); assertTrue(!plain.has("comments")) }
+    @Test fun quotePreviewTruncatesLongQuotes() { val short = "short passage"; assertEquals(short, quotePreview(short)); val exact = "x".repeat(240); assertEquals(exact, quotePreview(exact)); val preview = quotePreview("x".repeat(300)); assertEquals(241, preview.length); assertTrue(preview.endsWith("…")); assertEquals("x".repeat(240), preview.dropLast(1)) }
     @Test fun archiveAllCollectsIds() { val done = archiveAllActioned(listOf("a", "b"), { }, { }); assertEquals(listOf("a", "b"), done) }
 }

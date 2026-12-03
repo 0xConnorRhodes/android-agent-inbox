@@ -2,7 +2,7 @@
 # agent_inbox comments: anchored draft comments end to end against
 # the local double. Covers: reply history renders a commented reply
 # (quote + comment), long-press text selection in the detail body
-# surfaces Add comment, the bottom-sheet editor (quote shown, chip
+# surfaces the selection toolbar's Add comment, the bottom-sheet editor (quote shown, chip
 # appends its phrase, free text), edit and delete of a pending
 # comment, the Message to agent preview (quote + comment + general),
 # and Send submitting {text, comments:[{quote,text}]} so the item
@@ -103,11 +103,11 @@ type_reply_verified() { # typed-text
 add_comment_with_text() { # typed-token
     select_body_word || fail "no text selection produced the Add comment bar"
     e2e_tap_text "Add comment"
-    e2e_wait_text "Save comment" 15
+    e2e_wait_text "Rewrite this" 15
     type_into "Comment" "$1"
     hide_keyboard # hide the soft keyboard covering the button below
     sleep 1
-    e2e_tap_text "Save comment"
+    e2e_tap_text "Add"
     e2e_wait_text "Comment 1" 15
 }
 
@@ -143,14 +143,14 @@ e2e_tap_text "Draft reply to Dana about Alarm Monitoring alarms $RUN_ID"
 e2e_wait_text "Send reply" 15
 select_body_word || fail "no text selection produced the Add comment bar"
 e2e_tap_text "Add comment"
-e2e_wait_text "Save comment" 15
+e2e_wait_text "Rewrite this" 15
 e2e_tap_text "Rewrite this"
 sleep 1
 e2e_assert_text "Rewrite this."
 type_into "Comment" "Sharper$RUN_ID"
 hide_keyboard # hide the soft keyboard covering the button below
 sleep 1
-e2e_tap_text "Save comment"
+e2e_tap_text "Add"
 e2e_wait_text "Comment 1" 15
 e2e_assert_text "Sharper$RUN_ID"
 e2e_assert_text "Message to agent"
