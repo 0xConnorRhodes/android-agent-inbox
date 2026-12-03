@@ -96,10 +96,13 @@ select_word_in_body() {
 }
 
 scroll_up_once() {
-    local size w h
-    size=$(adb_e shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | head -1)
-    w=${size%x*}; h=${size#*x}
-    adb_e shell input swipe $((w / 2)) $((h * 70 / 100)) $((w / 2)) $((h * 35 / 100)) 300
+    # A short, fast swipe: a slow drag over the body text field is
+    # partly eaten by the field's own drag handling and the list
+    # barely moves (first annotate run: three 300ms drags moved
+    # the detail by one header row).
+    local w h
+    read -r w h <<< "$(e2e_disp_size)"
+    adb_e shell input swipe $((w / 2)) $((h * 70 / 100)) $((w / 2)) $((h * 35 / 100)) 150
     sleep 1
 }
 
@@ -194,7 +197,28 @@ e2e_wait_gone "DiscardMe$RUN_ID" 15
 echo "e2e: Cancel discarded the second annotation"
 
 # --- the saved comment is the only pending one --------------------------
-e2e_scroll_to_text "AnnotateNote$RUN_ID" || fail "saved comment not reachable by scrolling"
+# e2e_scroll_to_text cannot find the comment: it looks the target
+# up by EXACT node text, and the card's text node is the whole
+# comment ("Rewrite this. AnnotateNote..."), never the token
+# alone. Scroll with flings and check the dump for the token
+# instead. A tap first collapses the leftover selection so the
+# drags are not eaten by the text field's selection handling.
+read -r w h <<< "$(e2e_disp_size)"
+adb_e shell input tap $((w / 2)) $((h / 5))
+sleep 1
+# If the tap landed on the re-shown toolbar's Add comment instead
+# of the text, the sheet reopened: cancel out of it.
+if e2e_text_on_screen "Rewrite this"; then
+    e2e_tap_text "Cancel"
+    e2e_wait_gone "Rewrite this" 10
+fi
+found=""
+for i in $(seq 1 20); do
+    if e2e_text_on_screen "AnnotateNote$RUN_ID"; then found=1; break; fi
+    adb_e shell input swipe $((w / 2)) $((h * 75 / 100)) $((w / 2)) $((h * 25 / 100)) 150
+    sleep 1
+done
+[ -n "$found" ] || fail "saved comment not reachable by scrolling"
 e2e_assert_text "Comment 1"
 if e2e_text_on_screen "Comment 2"; then
     fail "a second pending comment exists after Cancel"
