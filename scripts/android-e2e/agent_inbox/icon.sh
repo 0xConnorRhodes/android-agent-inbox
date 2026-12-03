@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Agent Inbox launcher icon: home/app-drawer screenshots in
-# folded and unfolded postures showing the teal timeline icon.
+# folded and unfolded postures showing the three stacked sheets on slate.
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 # Safe-circle check: every glyph point must fit inside radius 31 of

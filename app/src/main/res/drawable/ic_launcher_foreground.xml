@@ -9,20 +9,19 @@
          Mockup coordinates are center-relative; add 54 here.
          Back sheet (36,30)-(63,63) white alpha 105, middle
          (40,36)-(68,70) alpha 175, front (44,44)-(72,78) solid,
-         corner radius 2.5 throughout. Farthest glyph points
-         from center (54,54): the back sheet top-left and front
-         sheet bottom-right corners at sqrt(18^2 + 24^2) = 30,
-         inside the radius-31 safe circle (the rounded corners
-         sit closer still). -->
+         corner radius 2.5 throughout (cubic corners, kappa
+         0.5523, the house style). Farthest glyph points from
+         center (54,54) sit at radius 29.5, inside the
+         radius-31 safe circle. -->
     <path
         android:fillColor="#69FFFFFF"
-        android:pathData="M38.5,30 L60.5,30 A2.5,2.5 0 0 1 63,32.5 L63,60.5 A2.5,2.5 0 0 1 60.5,63 L38.5,63 A2.5,2.5 0 0 1 36,60.5 L36,32.5 A2.5,2.5 0 0 1 38.5,30 Z" />
+        android:pathData="M38.5,30 L60.5,30 C61.88,30 63,31.12 63,32.5 L63,60.5 C63,61.88 61.88,63 60.5,63 L38.5,63 C37.12,63 36,61.88 36,60.5 L36,32.5 C36,31.12 37.12,30 38.5,30 Z" />
     <path
         android:fillColor="#AFFFFFFF"
-        android:pathData="M42.5,36 L65.5,36 A2.5,2.5 0 0 1 68,38.5 L68,67.5 A2.5,2.5 0 0 1 65.5,70 L42.5,70 A2.5,2.5 0 0 1 40,67.5 L40,38.5 A2.5,2.5 0 0 1 42.5,36 Z" />
+        android:pathData="M42.5,36 L65.5,36 C66.88,36 68,37.12 68,38.5 L68,67.5 C68,68.88 66.88,70 65.5,70 L42.5,70 C41.12,70 40,68.88 40,67.5 L40,38.5 C40,37.12 41.12,36 42.5,36 Z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M46.5,44 L69.5,44 A2.5,2.5 0 0 1 72,46.5 L72,75.5 A2.5,2.5 0 0 1 69.5,78 L46.5,78 A2.5,2.5 0 0 1 44,75.5 L44,46.5 A2.5,2.5 0 0 1 46.5,44 Z" />
+        android:pathData="M46.5,44 L69.5,44 C70.88,44 72,45.12 72,46.5 L72,75.5 C72,76.88 70.88,78 69.5,78 L46.5,78 C45.12,78 44,76.88 44,75.5 L44,46.5 C44,45.12 45.12,44 46.5,44 Z" />
     <!-- Dog-ear on the front sheet top-right corner (72,44),
          7 units: the background-colored triangle reads as the
          missing corner; the lightened triangle below the fold
