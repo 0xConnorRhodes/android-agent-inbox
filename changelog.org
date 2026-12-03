@@ -1,4 +1,4 @@
-* Agent Inbox: annotate in place from the selection toolbar
+* Agent Inbox: annotate in place from the selection toolbar (v8)
 <2026-12-02 Wed>
 
 Selecting a passage in an item's body now shows a selection
