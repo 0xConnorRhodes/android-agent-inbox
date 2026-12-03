@@ -1,3 +1,21 @@
+* Agent Inbox: annotate in place from the selection toolbar
+<2026-12-02 Wed>
+
+Selecting a passage in an item's body now shows a selection
+toolbar with Copy, Select all, and Add comment. Add comment opens
+the comment editor as a bottom sheet right where Connor is
+reading: the quoted passage (truncated for display when long),
+the quick chips, and a focused comment field with the keyboard
+up. Add saves the pending comment and returns to the same scroll
+position with the passage highlighted; Cancel discards. The
+sheet is sized to its content and never scrolls, and a very long
+quote can no longer push the actions out of it. The in-flow
+"Selected" card under the body is gone; editing a pending
+comment opens the same sheet as before. New e2e scenario
+(annotate.sh) covers the toolbar, the in-place sheet, the chip,
+scroll-position preservation, and Cancel on a long item in both
+fold postures; comments.sh updated for the sheet's Add action.
+
 * Agent Inbox: section headers fold and unfold (v7)
 <2026-12-02 Wed>
 
