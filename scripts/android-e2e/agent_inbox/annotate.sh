@@ -133,7 +133,10 @@ done
 
 # --- open the long item and scroll into the middle of the body --------
 e2e_tap_text "Long annotate target $RUN_ID"
-e2e_wait_text "Send reply" 15
+# Detail-loaded signal is the body itself: on a long item the
+# Send reply button sits below the whole body in the LazyColumn
+# and is never composed (so never in the dump) until scrolled to.
+e2e_wait_text "ExtendedTextStart$RUN_ID" 15
 scroll_up_once
 scroll_up_once
 scroll_up_once
