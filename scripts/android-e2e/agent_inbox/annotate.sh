@@ -103,11 +103,26 @@ scroll_up_once() {
     sleep 1
 }
 
+launch_app() {
+    if AI_LAUNCH; then return 0; fi
+    # A freshly booted pooled fold emulator can greet the first
+    # launch with a "System UI isn't responding" ANR dialog that
+    # keeps the app out of the dump until dismissed (both annotate
+    # attempts on 2026-12-02; the runner only dismisses it between
+    # scenarios, and comments.sh, running second, never saw it).
+    # Dismiss it and launch again.
+    if e2e_text_on_screen "isn't responding"; then
+        e2e_tap_text "Wait" || true
+        sleep 2
+    fi
+    AI_LAUNCH
+}
+
 ai_start_backend
 adb_e shell am force-stop "$PKG"
 adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 AI_SEED "$(seed_long_item)"
-AI_LAUNCH
+launch_app
 ready=""
 for i in $(seq 1 40); do
     if e2e_text_on_screen "Ready (1)"; then ready=1; break; fi
