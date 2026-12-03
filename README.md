@@ -17,7 +17,19 @@ status: ready|replied|actioned|archived, created_at, updated_at,
 replies: [{text, timestamp}]}`. List returns `{"items": [...]}`
 newest first, with `?status=` and `?q=` (search over titles and
 bodies, archived included). Detail returns the item directly.
-`POST items/<id>/reply {text}` sets status replied;
+`POST items/<id>/reply {text?, comments?}` sets status replied: a
+reply is valid with non-empty text OR at least one anchored comment
+`{quote, text}` (2026-12-02). The detail screen's body is selectable;
+selecting a passage offers Add comment, which opens a bottom-sheet
+editor (quote, quick chips Rewrite this / Remove this / Shorten
+this / Change tone, free text). Pending comments show as numbered
+cards with their passages highlighted, a preview shows the exact
+message the agent receives (`Comments on draft: "<title>"`, numbered
+`On: "<quote>"` / `Comment: <text>` lines, optional `General:`),
+and one Send submits the comments plus the optional general reply
+as a single reply. A voice reply includes any pending comments.
+Replies may come back carrying `comments: [{quote, text}]`, which
+the detail history renders in the same numbered format.
 `.../actioned`, `.../unaction` (back to replied when the item has
 replies, else ready), and `.../archive` return the item;
 `POST archive-actioned` archives every actioned item and returns

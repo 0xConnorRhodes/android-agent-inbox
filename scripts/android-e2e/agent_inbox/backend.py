@@ -9,7 +9,10 @@ endpoints the scenarios seed and inspect through.
 
 Shapes: item = {id: "item-<hex>", title, kind: Draft|Document|Research,
 body, link, attachment, source, status: ready|replied|actioned|archived,
-created_at, updated_at, replies: [{text, timestamp}]}. List returns
+created_at, updated_at, replies: [{text, timestamp, comments?:
+[{quote, text}]}]}. A reply POST accepts {text?, comments?} and is
+valid with non-empty text OR at least one comment with non-empty
+quote and text (the 2026-12-02 comments contract). List returns
 {"items": [...]}, newest first. archive-actioned returns
 {"archived": n}. State rules mirror the real store: reply sets
 replied, unaction returns an actioned item to replied when it has
@@ -163,14 +166,27 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if action == "reply":
                 text = (body.get("text") or "").strip()
-                if not text:
+                comments = []
+                for c in body.get("comments") or []:
+                    if not isinstance(c, dict):
+                        self._send(400, {"detail": "comment must be an object"})
+                        return
+                    q = (c.get("quote") or "").strip()
+                    t = (c.get("text") or "").strip()
+                    if not q or not t:
+                        self._send(400, {"detail": "comment needs quote and text"})
+                        return
+                    comments.append({"quote": q, "text": t})
+                if not text and not comments:
                     self._send(400, {"detail": "reply text is required"})
                     return
                 if doc["status"] == "archived":
                     self._send(400, {"detail": "cannot reply to an archived item"})
                     return
-                doc.setdefault("replies", []).append(
-                    {"text": text, "timestamp": now()})
+                reply = {"text": text, "timestamp": now()}
+                if comments:
+                    reply["comments"] = comments
+                doc.setdefault("replies", []).append(reply)
                 doc["status"] = "replied"
             elif action == "actioned":
                 if doc["status"] == "archived":

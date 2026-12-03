@@ -86,9 +86,9 @@ class InboxRepository(context: Context, private val api: InboxApi = InboxApi()) 
     }
     fun clearDetail() { _detail.value = null }
 
-    fun reply(id: String, text: String) {
+    fun reply(id: String, text: String, comments: List<DraftComment> = emptyList()) {
         scope.launch {
-            try { api.reply(id, text); _messages.tryEmit("Reply sent"); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
+            try { api.reply(id, text, comments); _messages.tryEmit("Reply sent"); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
         }
     }
     fun action(id: String, action: String) {

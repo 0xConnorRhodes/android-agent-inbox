@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.connor.agentinbox.InboxApp
 import com.connor.agentinbox.data.DetailUiState
+import com.connor.agentinbox.data.DraftComment
 import com.connor.agentinbox.data.ListUiState
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +20,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     fun search(q: String) = repo.refresh(q)
     fun open(id: String) = repo.openItem(id)
     fun clearDetail() = repo.clearDetail()
-    fun reply(id: String, text: String) = repo.reply(id, text)
+    fun reply(id: String, text: String, comments: List<DraftComment> = emptyList()) = repo.reply(id, text, comments)
     fun action(id: String, action: String) = repo.action(id, action)
     fun archive(id: String) = repo.archive(id)
     fun archiveAllActioned() = repo.archiveAllActioned()

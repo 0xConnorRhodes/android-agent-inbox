@@ -1,3 +1,21 @@
+* Agent Inbox: anchored comments on drafts
+<2026-12-02 Wed>
+
+Long-press a passage in an item's body to select it, tap Add
+comment, and leave a comment anchored to that passage (quick chips:
+Rewrite this, Remove this, Shorten this, Change tone). Pending
+comments show as cards under the body with their quoted passage
+highlighted in the text, and can be edited or deleted before
+sending. A "Message to agent" preview above the Reply field shows
+the exact message the comments and an optional general note will
+produce; Send reply delivers the general text and the comments
+together ({text?, comments: [{quote, text}]} on the reply), and a
+sent commented reply renders its quotes and comments in the reply
+history. A reply is sendable with comments alone, no general text
+required. New e2e scenario (comments.sh) covers history rendering,
+selection, chip append, edit, delete, the preview, and the send on
+phone and both fold postures.
+
 * Agent Inbox: push notification on filing and on revision, tap opens the item
 <2026-12-02 Wed>
 

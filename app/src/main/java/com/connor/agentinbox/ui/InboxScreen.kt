@@ -23,12 +23,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -37,6 +40,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -73,11 +77,18 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.connor.agentinbox.data.COMMENT_CHIPS
 import com.connor.agentinbox.data.DetailUiState
+import com.connor.agentinbox.data.DraftComment
 import com.connor.agentinbox.data.InboxItem
+import com.connor.agentinbox.data.appendChip
+import com.connor.agentinbox.data.canSendReply
+import com.connor.agentinbox.data.formatReplyPreview
 import com.connor.agentinbox.data.InboxSections
 import com.connor.agentinbox.data.ItemStatus
 import com.connor.agentinbox.data.ListUiState
@@ -175,7 +186,7 @@ private fun DetailScreen(vm: InboxViewModel, detail: DetailUiState, snack: Snack
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHostState) {
     val context = LocalContext.current
@@ -183,6 +194,19 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
     var recording by remember { mutableStateOf(false) }
     var voiceError by remember { mutableStateOf<String?>(null) }
     val recorder = remember { VoiceRecorder(context) }
+    // Anchored comments (Connor's approved mockup, 2026-12-02):
+    // pending comments are local state until Send submits them with
+    // the general reply as one reply carrying comments[].
+    var pendingComments by remember(item.id) { mutableStateOf<List<DraftComment>>(emptyList()) }
+    var editorQuote by remember(item.id) { mutableStateOf<String?>(null) }
+    var editorIndex by remember(item.id) { mutableStateOf<Int?>(null) }
+    var editorText by remember(item.id) { mutableStateOf("") }
+    val bodyAnnotated = remember(item.id, pendingComments) { buildBodyAnnotated(item.body, pendingComments) }
+    var bodyValue by remember(item.id) { mutableStateOf(TextFieldValue(bodyAnnotated)) }
+    LaunchedEffect(bodyAnnotated) { bodyValue = bodyValue.copy(annotatedString = bodyAnnotated) }
+    val selStart = minOf(bodyValue.selection.start, bodyValue.selection.end)
+    val selEnd = maxOf(bodyValue.selection.start, bodyValue.selection.end)
+    val selectedText = if (selEnd > selStart) bodyValue.annotatedString.text.substring(selStart, selEnd).trim() else ""
     // Haptics identical to Notes voice overlay: a LongPress
     // tick on record start, a tick when a recording stops and sends,
     // and a double tick (tick, 70ms, tick) when a long press arms
@@ -211,6 +235,7 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (granted) startVoice() else { pendingRecord = true; permLauncher.launch(Manifest.permission.RECORD_AUDIO) }
     }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         item {
             Row { Text(item.kindLabel, fontWeight = FontWeight.Bold); Spacer(Modifier.padding(6.dp)); Text(item.timeLabel) }
@@ -219,7 +244,25 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             if (!item.attachment.isNullOrBlank()) Text("Attachment: " + item.attachment, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("item_attachment"))
             Spacer(Modifier.height(8.dp))
         }
-        items(Markdown.parse(item.body)) { block -> MarkdownBlock(block) }
+        item {
+            // Selectable body: one read-only text field holding the
+            // whole rendered body as an annotated string, so a
+            // long-press selection (native handles) is observable
+            // here and can become an anchored comment. Passages with
+            // pending comments carry a highlight span.
+            BasicTextField(value = bodyValue, onValueChange = { bodyValue = it }, readOnly = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface), modifier = Modifier.fillMaxWidth().testTag("item_body"))
+        }
+        if (selectedText.isNotBlank()) {
+            item {
+                Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text("Selected: \"" + selectedText.take(160) + "\"", style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic)
+                        Spacer(Modifier.height(6.dp))
+                        Button(onClick = { editorQuote = selectedText; editorIndex = null; editorText = "" }, modifier = Modifier.testTag("add_comment_button")) { Text("Add comment") }
+                    }
+                }
+            }
+        }
         item {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -229,9 +272,34 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             }
             if (item.replies.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Text("Replies", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         }
-        items(item.replies) { r -> Column(Modifier.padding(vertical = 4.dp)) { Text(r.text); if (!r.createdAt.isNullOrBlank()) Text(r.createdAt, style = MaterialTheme.typography.labelSmall) } }
+        if (pendingComments.isNotEmpty()) {
+            item { Spacer(Modifier.height(12.dp)); Text("Comments", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            itemsIndexed(pendingComments) { i, c ->
+                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("pending_comment_$i")) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text("Comment " + (i + 1), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        Text("\"" + c.quote + "\"", style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic)
+                        Text(c.text, style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { editorQuote = c.quote; editorIndex = i; editorText = c.text }) { Text("Edit") }
+                            TextButton(onClick = { pendingComments = pendingComments.filterIndexed { j, _ -> j != i } }) { Text("Delete") }
+                        }
+                    }
+                }
+            }
+            item {
+                Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text("Message to agent", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        Text(formatReplyPreview(item.title, pendingComments, replyText), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("reply_preview"))
+                    }
+                }
+            }
+        }
+        items(item.replies) { r -> Column(Modifier.padding(vertical = 4.dp)) { if (r.text.isNotBlank()) Text(r.text); r.comments.forEachIndexed { i, c -> Text((i + 1).toString() + ". On: \"" + c.quote + "\"", style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic); Text("   Comment: " + c.text, style = MaterialTheme.typography.bodySmall) }; if (!r.createdAt.isNullOrBlank()) Text(r.createdAt, style = MaterialTheme.typography.labelSmall) } }
         item {
             Spacer(Modifier.height(12.dp))
+            Text("Optional general note", style = MaterialTheme.typography.labelSmall)
             Box(Modifier.fillMaxWidth()) {
                 OutlinedTextField(value = replyText, onValueChange = { replyText = it }, label = { Text("Reply") }, modifier = Modifier.fillMaxWidth().testTag("reply_field"))
                 // Agent voice button (Connor's settled behaviour,
@@ -254,7 +322,7 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
                                 if (!recording) tapVoice()
                                 else {
                                     val f = recorder.stop(); recording = false
-                                    if (f != null) { tick(); vm.transcribe(f) { text -> vm.reply(item.id, text) } }
+                                    if (f != null) { tick(); vm.transcribe(f) { text -> vm.reply(item.id, text, pendingComments); pendingComments = emptyList() } }
                                     else voiceError = "Recording was empty, nothing sent"
                                 }
                             },
@@ -269,9 +337,35 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             voiceError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("voice_error")) }
             Text("agent", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            Button(onClick = { if (replyText.isNotBlank()) { vm.reply(item.id, replyText); replyText = "" } }, modifier = Modifier.testTag("send_reply_button")) { Text("Send reply") }
+            Button(onClick = { if (canSendReply(replyText, pendingComments)) { vm.reply(item.id, replyText, pendingComments); replyText = ""; pendingComments = emptyList() } }, enabled = canSendReply(replyText, pendingComments), modifier = Modifier.testTag("send_reply_button")) { Text("Send reply") }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    val sheetQuote = editorQuote
+    if (sheetQuote != null) {
+        ModalBottomSheet(onDismissRequest = { editorQuote = null }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Text(if (editorIndex != null) "Edit comment" else "Add comment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text("\"" + sheetQuote + "\"", style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, modifier = Modifier.testTag("comment_editor_quote"))
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    COMMENT_CHIPS.take(2).forEach { chip -> AssistChip(onClick = { editorText = appendChip(editorText, chip) }, label = { Text(chip) }) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    COMMENT_CHIPS.drop(2).forEach { chip -> AssistChip(onClick = { editorText = appendChip(editorText, chip) }, label = { Text(chip) }) }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = editorText, onValueChange = { editorText = it }, label = { Text("Comment") }, modifier = Modifier.fillMaxWidth().testTag("comment_editor_field"))
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { editorQuote = null }) { Text("Cancel") }
+                    Button(onClick = { val c = DraftComment(sheetQuote, editorText.trim()); pendingComments = if (editorIndex != null) pendingComments.mapIndexed { j, old -> if (j == editorIndex) c else old } else pendingComments + c; editorQuote = null }, enabled = editorText.isNotBlank(), modifier = Modifier.testTag("comment_save_button")) { Text("Save comment") }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
     }
 }
 
@@ -311,4 +405,32 @@ fun inline(text: String): AnnotatedString {
             }
         }
     }
+}
+
+/** The detail body as one annotated string: markdown blocks joined
+ *  by blank lines, inline **bold** / `code` spans kept, headings
+ *  sized by span, and every pending comment's exact quote
+ *  highlighted. Selection in the read-only field therefore yields
+ *  rendered text that matches the quotes comments are anchored to. */
+fun buildBodyAnnotated(body: String, comments: List<DraftComment>): AnnotatedString {
+    val builder = AnnotatedString.Builder()
+    Markdown.parse(body).forEachIndexed { idx, block ->
+        if (idx > 0) builder.append("\n\n")
+        when (block) {
+            is MdBlock.Heading -> builder.withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = when (block.level) { 1 -> 22.sp; 2 -> 20.sp; else -> 18.sp })) { append(inline(block.text)) }
+            is MdBlock.Paragraph -> builder.append(inline(block.text))
+            is MdBlock.Bullet -> { builder.append("• "); builder.append(inline(block.text)) }
+            is MdBlock.Numbered -> builder.append(inline(block.text))
+            is MdBlock.Code -> builder.withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(block.text) }
+            is MdBlock.Quote -> builder.withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(inline(block.text)) }
+            is MdBlock.Rule -> builder.append("---")
+        }
+    }
+    val plain = builder.toAnnotatedString().text
+    for (c in comments) {
+        if (c.quote.isBlank()) continue
+        val start = plain.indexOf(c.quote)
+        if (start >= 0) builder.addStyle(SpanStyle(background = Color(0x55FFC107), fontWeight = FontWeight.Bold), start, start + c.quote.length)
+    }
+    return builder.toAnnotatedString()
 }

@@ -36,7 +36,7 @@ class InboxApi(
         return InboxItem.parseList(call(b.toString()))
     }
     fun get(id: String): InboxItem = InboxItem.parseDetail(call("items/" + Uri.encode(id)))
-    fun reply(id: String, text: String) { call("items/" + Uri.encode(id) + "/reply", JSONObject().put("text", text)) }
+    fun reply(id: String, text: String, comments: List<DraftComment> = emptyList()) { call("items/" + Uri.encode(id) + "/reply", replyPayload(text, comments)) }
     fun action(id: String, action: String) { call("items/" + Uri.encode(id) + "/" + action, JSONObject()) }
     fun archiveAllActioned() { call("archive-actioned", JSONObject()) }
     // Push registration (modules/agent_inbox_api.py /push/register,

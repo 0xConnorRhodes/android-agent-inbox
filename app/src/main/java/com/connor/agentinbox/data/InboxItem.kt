@@ -15,7 +15,7 @@ enum class ItemStatus(val key: String) {
     }
 }
 
-data class Reply(val id: String, val text: String, val createdAt: String?, val author: String?)
+data class Reply(val id: String, val text: String, val createdAt: String?, val author: String?, val comments: List<DraftComment> = emptyList())
 
 data class InboxItem(
     val id: String, val kind: String, val title: String, val body: String,
@@ -54,8 +54,19 @@ data class InboxItem(
             if (arr == null) return emptyList()
             return (0 until arr.length()).mapNotNull { i ->
                 val r = arr.optJSONObject(i) ?: return@mapNotNull null
-                // Real API replies are {text, timestamp} only.
-                Reply(r.optString("id", "r$i"), r.optString("text", r.optString("body", "")), listOf("timestamp", "created_at", "createdAt", "time").map { r.optString(it, "") }.firstOrNull { it.isNotEmpty() && it != "null" }, r.optString("author", "").takeIf { it.isNotEmpty() && it != "null" })
+                // Real API replies are {text, timestamp}; a reply
+                // sent with anchored comments also carries
+                // comments: [{quote, text}] (2026-12-02 contract).
+                Reply(r.optString("id", "r$i"), r.optString("text", r.optString("body", "")), listOf("timestamp", "created_at", "createdAt", "time").map { r.optString(it, "") }.firstOrNull { it.isNotEmpty() && it != "null" }, r.optString("author", "").takeIf { it.isNotEmpty() && it != "null" }, parseComments(r.optJSONArray("comments")))
+            }
+        }
+        fun parseComments(arr: JSONArray?): List<DraftComment> {
+            if (arr == null) return emptyList()
+            return (0 until arr.length()).mapNotNull { j ->
+                val co = arr.optJSONObject(j) ?: return@mapNotNull null
+                val q = co.optString("quote", "")
+                val t = co.optString("text", "")
+                if (q.isBlank() && t.isBlank()) null else DraftComment(q, t)
             }
         }
         fun parseList(json: String): List<InboxItem> {
