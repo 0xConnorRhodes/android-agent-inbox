@@ -163,6 +163,8 @@ e2e_tap_text "Edit"
 e2e_wait_text "Save comment" 15
 e2e_tap_text "Shorten this"
 sleep 1
+hide_keyboard # the editor now opens focused with the keyboard up; the dump reports the Save button behind the IME and taps land on Gboard keys
+sleep 1
 e2e_tap_text "Save comment"
 e2e_wait_text "Shorten this." 15
 echo "e2e: pending comment edited, chip appended"
