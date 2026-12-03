@@ -150,9 +150,13 @@ echo "e2e: body bounds before annotate: $before"
 
 # --- selection toolbar: Copy / Select all / Add comment ---------------
 select_word_in_body || fail "long-press selection never showed the selection toolbar"
-e2e_assert_text "Copy"
-e2e_assert_text "Select all"
-e2e_assert_text "Add comment"
+# Waits, not immediate asserts: the scan's last long press can
+# leave the menu mid-re-show, and an immediate dump catches it
+# between states (unfolded leg, 2026-12-02: scan saw Select all +
+# Add comment, the very next dump had already lost Copy).
+e2e_wait_text "Copy" 10
+e2e_wait_text "Select all" 10
+e2e_wait_text "Add comment" 10
 e2e_assert_fully_visible "Add comment" || fail "Add comment not fully visible in the selection toolbar"
 echo "e2e: selection toolbar shows Copy, Select all, Add comment"
 e2e_screenshot 01-selection-toolbar
