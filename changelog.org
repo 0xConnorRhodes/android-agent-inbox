@@ -1,3 +1,16 @@
+* Agent Inbox: section headers fold and unfold (v7)
+<2026-12-02 Wed>
+
+All four section headers (Ready, Replied, Actioned, Archived)
+now fold and unfold their section on tap, the way Dev Queue
+Manager does. Ready and Replied start expanded; Actioned and
+Archived start collapsed. The fold state is remembered per
+section across rotation and leaving and returning to the
+screen. The Actioned header keeps its Archive all button as
+its own tap target, separate from the fold tap. A new e2e
+scenario (fold-headers.sh) proves the Ready fold and unfold
+and the Actioned unfold and fold in both postures.
+
 * Agent Inbox: new app icon, three sheets on slate
 <2026-12-02 Wed>
 

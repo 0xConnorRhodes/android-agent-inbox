@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -58,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,16 +132,27 @@ fun InboxScreen(vm: InboxViewModel, list: ListUiState, detail: DetailUiState?, o
 
 @Composable
 private fun SectionsList(sections: InboxSections, onOpen: (String) -> Unit, onArchive: (String) -> Unit, onArchiveAll: () -> Unit) {
-    var actionedOpen by remember { mutableStateOf(false) }
-    var archivedOpen by remember { mutableStateOf(false) }
+    // Fold state for every section, mirroring Dev Queue Manager:
+    // Ready and Replied start expanded, Actioned and Archived start
+    // collapsed. In rememberSaveable so it survives activity
+    // recreation (fold/unfold, theme flip) and leaving/returning to
+    // the screen in the same process.
+    var readyOpen by rememberSaveable { mutableStateOf(true) }
+    var repliedOpen by rememberSaveable { mutableStateOf(true) }
+    var actionedOpen by rememberSaveable { mutableStateOf(false) }
+    var archivedOpen by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { SectionHeader("Ready", sections.ready.size, null, null) }
-        if (sections.ready.isEmpty()) item { Text("Nothing ready.", Modifier.padding(8.dp)) }
-        items(sections.ready, key = { it.id }) { ItemRow(it, onOpen) }
-        item { SectionHeader("Replied", sections.replied.size, null, null) }
-        if (sections.replied.isEmpty()) item { Text("Nothing replied.", Modifier.padding(8.dp)) }
-        items(sections.replied, key = { it.id }) { ItemRow(it, onOpen) }
-        item { SectionHeader("Actioned", sections.actioned.size, actionedOpen) { actionedOpen = !actionedOpen }; if (sections.actioned.isNotEmpty()) TextButton(onClick = onArchiveAll) { Text("Archive all") } }
+        item { SectionHeader("Ready", sections.ready.size, readyOpen) { readyOpen = !readyOpen } }
+        if (readyOpen) {
+            if (sections.ready.isEmpty()) item { Text("Nothing ready.", Modifier.padding(8.dp)) }
+            items(sections.ready, key = { it.id }) { ItemRow(it, onOpen) }
+        }
+        item { SectionHeader("Replied", sections.replied.size, repliedOpen) { repliedOpen = !repliedOpen } }
+        if (repliedOpen) {
+            if (sections.replied.isEmpty()) item { Text("Nothing replied.", Modifier.padding(8.dp)) }
+            items(sections.replied, key = { it.id }) { ItemRow(it, onOpen) }
+        }
+        item { SectionHeader("Actioned", sections.actioned.size, actionedOpen, trailing = { if (sections.actioned.isNotEmpty()) TextButton(onClick = onArchiveAll) { Text("Archive all") } }) { actionedOpen = !actionedOpen } }
         if (actionedOpen) items(sections.actioned, key = { it.id }) { item -> SwipeArchiveRow(item, onOpen, onArchive) }
         item { SectionHeader("Archived", sections.archived.size, archivedOpen) { archivedOpen = !archivedOpen } }
         if (archivedOpen) items(sections.archived, key = { it.id }) { ItemRow(it, onOpen) }
@@ -146,12 +160,19 @@ private fun SectionsList(sections: InboxSections, onOpen: (String) -> Unit, onAr
 }
 
 @Composable
-private fun SectionHeader(title: String, count: Int, open: Boolean?, onToggle: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = onToggle != null) { onToggle?.invoke() }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("$title ($count)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (open != null) { Spacer(Modifier.padding(6.dp)); Text(if (open) "Collapse $title" else "Expand $title", style = MaterialTheme.typography.labelMedium) }
+private fun SectionHeader(title: String, count: Int, open: Boolean, trailing: (@Composable () -> Unit)? = null, onToggle: () -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (open) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = if (open) "Collapse $title" else "Expand $title")
+            Spacer(Modifier.padding(4.dp))
+            Text("$title ($count)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (trailing != null) {
+                Spacer(Modifier.weight(1f))
+                trailing()
+            }
+        }
+        HorizontalDivider()
     }
-    HorizontalDivider()
 }
 
 @Composable
