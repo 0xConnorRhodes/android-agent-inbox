@@ -1,4 +1,4 @@
-* Agent Inbox: edit draft text in the app
+* Agent Inbox: edit draft text in the app (v10)
 <2026-12-04 Fri>
 
 The item detail screen can now edit an item's body, matching the
