@@ -1,4 +1,4 @@
-* Agent Inbox: count badge removed from the title bar
+* Agent Inbox: count badge removed from the title bar (v9)
 <2026-12-04 Fri>
 
 The list screen's top bar no longer shows the count badge next
