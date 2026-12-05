@@ -74,8 +74,10 @@ echo "e2e: detail order is reply ($ry) < note ($ny) < body ($by)"
 e2e_screenshot 01-detail-noted
 e2e_assert_status_bar_legible "$E2E_OUT/01-detail-noted.png" detail
 
-# --- history: the past revision shows its note above its body ---------
-e2e_scroll_to_text "History" || fail "History section not found"
+# --- history: folded by default; tap the row to expand ----------------
+e2e_scroll_to_text "History · 1 versions" || fail "History section not found"
+e2e_tap_text "History · 1 versions"
+e2e_wait_text "PastNoteToken$RUN_ID" 15
 e2e_assert_text "PastNoteToken$RUN_ID"
 e2e_assert_text "PastBodyToken$RUN_ID"
 py=$(y_top "PastNoteToken$RUN_ID"); pby=$(y_top "PastBodyToken$RUN_ID")
