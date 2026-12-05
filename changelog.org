@@ -1,4 +1,4 @@
-* Agent Inbox: Agent reply note shown with the updated item
+* Agent Inbox: Agent reply note shown with the updated item (v12)
 <2026-12-05 Sat>
 
 When agent revises an item in response to Connor's reply, the
