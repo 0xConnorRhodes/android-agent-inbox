@@ -17,11 +17,12 @@ enum class ItemStatus(val key: String) {
 
 data class Reply(val id: String, val text: String, val createdAt: String?, val author: String?, val comments: List<DraftComment> = emptyList())
 
-/** One past state of the item from the server's edit_history: the
- *  body as it stood after that revision, when it was saved, and
- *  agent note for that revision when she supplied one. Notes
- *  are newer than history itself, so a missing note stays null. */
-data class Revision(val body: String, val editedAt: String?, val note: String?)
+/** One past revision of the item from the server's
+ *  revision_history: the body as it stood after that revision,
+ *  agent note for it when she supplied one, and when the
+ *  revision landed. Notes are newer than history itself, so a
+ *  missing note stays null. */
+data class Revision(val body: String, val note: String?, val revisedAt: String?)
 
 data class InboxItem(
     val id: String, val kind: String, val title: String, val body: String,
@@ -43,8 +44,12 @@ data class InboxItem(
     // on the detail screen and previewed in the list. Null on items
     // filed or revised before notes existed.
     val note: String? = null,
-    // Past revisions from item_view edit_history, in server order
-    // (oldest first); empty on items that were never revised.
+    // When the current revision landed (item_view `revised_at`).
+    val revisedAt: String? = null,
+    // Past revisions from item_view revision_history, in filing
+    // order (oldest first); empty on items never revised. This is
+    // distinct from edit_history, which holds Connor's own body
+    // edits and resets on every agent revision.
     val history: List<Revision> = emptyList(),
 ) {
     val kindLabel: String get() = when (kind.lowercase().trim()) {
@@ -64,12 +69,10 @@ data class InboxItem(
     /** The latest reply Connor sent, the one the current revision
      *  answers; null when he has not replied yet. */
     val latestReply: Reply? get() = replies.lastOrNull()
-    /** Past revisions for the History section, newest first. An
-     *  entry that merely mirrors the current revision (same body
-     *  and same note) is dropped so the current text is not
-     *  repeated back under History. */
-    fun pastRevisions(): List<Revision> =
-        history.filterNot { it.body == body && it.note == note }.asReversed()
+    /** Past revisions for the History section, newest first.
+     *  revision_history holds past revisions only, so nothing here
+     *  repeats the current body. */
+    fun pastRevisions(): List<Revision> = history.asReversed()
     /** One-line list preview of the current note, or null. */
     val notePreview: String? get() = note?.replace("\n", " ")?.takeIf { it.isNotBlank() }
     companion object {
@@ -89,7 +92,8 @@ data class InboxItem(
                 edited = o.optBoolean("edited", false),
                 editedAt = o.optString("edited_at", "").takeIf { it.isNotEmpty() && it != "null" },
                 note = o.optString("note", "").takeIf { it.isNotEmpty() && it != "null" },
-                history = parseHistory(o.optJSONArray("edit_history")),
+                revisedAt = o.optString("revised_at", "").takeIf { it.isNotEmpty() && it != "null" },
+                history = parseHistory(o.optJSONArray("revision_history")),
                 link = o.optString("link", "").takeIf { it.isNotEmpty() && it != "null" },
                 attachment = o.optString("attachment", "").takeIf { it.isNotEmpty() && it != "null" },
                 source = o.optString("source", "").takeIf { it.isNotEmpty() && it != "null" },
@@ -120,8 +124,8 @@ data class InboxItem(
                 val e = arr.optJSONObject(i) ?: return@mapNotNull null
                 Revision(
                     e.optString("body", ""),
-                    e.optString("edited_at", "").takeIf { it.isNotEmpty() && it != "null" },
                     e.optString("note", "").takeIf { it.isNotEmpty() && it != "null" },
+                    e.optString("revised_at", "").takeIf { it.isNotEmpty() && it != "null" },
                 )
             }
         }

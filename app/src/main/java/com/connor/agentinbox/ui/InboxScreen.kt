@@ -356,7 +356,7 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
                 Column(Modifier.padding(vertical = 4.dp)) {
                     if (rev.note != null) { AgentNoteCard(rev.note); Spacer(Modifier.height(4.dp)) }
                     ExpandableText(rev.body, MaterialTheme.typography.bodyMedium)
-                    if (!rev.editedAt.isNullOrBlank()) Text(rev.editedAt.take(16).replace("T", " "), style = MaterialTheme.typography.labelSmall)
+                    if (!rev.revisedAt.isNullOrBlank()) Text(rev.revisedAt.take(16).replace("T", " "), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

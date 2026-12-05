@@ -35,12 +35,11 @@ print(json.dumps({"items": [
        body=noted_body, note=noted_note, status="ready",
        replies=[{"text": "Please shorten it. ReplyToken" + run,
                  "timestamp": "2026-12-05T07:00:00Z"}],
-       edit_history=[
+       revised_at="2026-12-05T08:00:00Z",
+       revision_history=[
            {"body": "PastBodyToken" + run + " the earlier longer version.",
-            "edited_at": "2026-12-04T09:00:00Z",
-            "note": "PastNoteToken" + run + " filed the first pass."},
-           {"body": noted_body, "edited_at": "2026-12-05T08:00:00Z",
-            "note": noted_note}],
+            "note": "PastNoteToken" + run + " filed the first pass.",
+            "revised_at": "2026-12-04T09:00:00Z"}],
        created_at="2026-12-05T08:00:00Z", updated_at="2026-12-05T08:00:00Z"),
     it(f"item-plain-{run}", kind="Draft",
        title=f"Plain draft {run}",
