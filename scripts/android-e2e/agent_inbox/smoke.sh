@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # agent_inbox smoke: list sections render (Ready / Replied / Actioned
-# collapsed / Archived collapsed, Ready count badge), the Dana style
+# collapsed / Archived collapsed), the Dana style
 # draft opens with its markdown rendered, Copy text puts the full raw
 # body on the clipboard (verified by pasting into the detail's own
 # multiline reply field, since this image has no shell clipboard
@@ -86,4 +86,4 @@ e2e_screenshot 04-list-unfolded
 e2e_assert_status_bar_legible "$E2E_OUT/04-list-unfolded.png" unfolded
 _e2e_posture_reset
 
-echo "e2e: PASS, smoke (sections, badge, Dana draft, copy text, postures)"
+echo "e2e: PASS, smoke (sections, Dana draft, copy text, postures)"
