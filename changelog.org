@@ -1,3 +1,21 @@
+* Agent Inbox: notifications for new and updated items open the item
+<2026-12-04 Fri>
+
+Filing and revision notifications now have an e2e-proven path to
+the phone. On the API side, when no registered UnifiedPush
+endpoint delivers, the notice falls back to the shared ntfy topic
+instead of being dropped, and the outcome of the latest attempt
+(event, time, and error when it failed) is persisted on the item
+so a missed notification can be diagnosed after the fact. In the
+app, the push message path is one function (handleInboxPush) that
+both the UnifiedPush service and a new debug-only test receiver
+drive, the notification channel is high importance, and the tap
+intent matches Dev Queue Manager's flags. A new e2e scenario
+(push-notifications) seeds an item, backgrounds the app, delivers
+created and updated pushes, checks both notifications in the
+shade, and taps the updated one to land on the item's detail
+screen.
+
 * Agent Inbox: annotate in place from the selection toolbar (v8)
 <2026-12-02 Wed>
 

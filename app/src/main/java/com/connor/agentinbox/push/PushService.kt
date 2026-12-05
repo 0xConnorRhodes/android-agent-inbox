@@ -30,7 +30,9 @@ import org.unifiedpush.android.connector.data.PushMessage
  *  is filed (event=created) or revised (event=updated). A plain-text
  *  body is also accepted. Tapping the notification opens the app on
  *  that item (MainActivity EXTRA_ITEM_ID / agentinbox://item/<id>
- *  deep link). */
+ *  deep link). The one message path is [handleInboxPush]; the
+ *  debug-only PushTestReceiver drives it with the server's exact
+ *  payload so e2e can prove the push-to-notification-to-tap chain. */
 class AgentInboxPushService : PushService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
@@ -43,16 +45,25 @@ class AgentInboxPushService : PushService() {
     }
     override fun onMessage(message: PushMessage, instance: String) {
         val raw = runCatching { String(message.content) }.getOrDefault("")
-        // Real payload (agent_inbox_api.send_item_notification, POSTed
-        // directly to this endpoint): JSON {item_id, title, kind,
-        // event, message, click}. A plain-text body is also accepted.
-        val parsed = parsePushPayload(raw)
-        postNotification(applicationContext, parsed.first, parsed.second, parsed.third)
+        handleInboxPush(applicationContext, raw)
         scope.launch { try { (application as? InboxApp)?.repo?.refresh() } catch (_: Exception) { } }
     }
     override fun onRegistrationFailed(reason: FailedReason, instance: String) { Log.w(TAG, "registration failed: $reason") }
     override fun onUnregistered(instance: String) { val deviceId = deviceId(applicationContext); applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("endpoint").apply(); scope.launch { try { (application as? InboxApp)?.repo?.unregisterPush(deviceId) } catch (_: Exception) { } } }
     companion object { private const val TAG = "AgentInboxPush"; const val PREFS = "agent_inbox_push" }
+}
+
+/** The one message path: parse one delivered payload and post its
+ *  notification. Real deliveries arrive through
+ *  [AgentInboxPushService.onMessage]; the debug-only e2e receiver
+ *  drives this same function with the server's exact payload (a
+ *  real distributor delivery cannot be simulated from adb). */
+fun handleInboxPush(context: Context, raw: String) {
+    // Real payload (agent_inbox_api.send_item_notification, POSTed
+    // directly to this endpoint): JSON {item_id, title, kind,
+    // event, message, click}. A plain-text body is also accepted.
+    val parsed = parsePushPayload(raw)
+    postNotification(context, parsed.first, parsed.second, parsed.third)
 }
 
 /** Parse one server push payload into (itemId, title, heading).
@@ -73,8 +84,8 @@ fun deviceId(context: Context): String {
 
 fun postNotification(context: Context, itemId: String?, title: String, heading: String = "Agent Inbox") {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    manager.createNotificationChannel(NotificationChannel("agent_inbox_new", "Agent Inbox", NotificationManager.IMPORTANCE_DEFAULT))
-    val intent = Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP; if (itemId != null) putExtra(MainActivity.EXTRA_ITEM_ID, itemId) }
+    manager.createNotificationChannel(NotificationChannel("agent_inbox_new", "Agent Inbox", NotificationManager.IMPORTANCE_HIGH))
+    val intent = Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP; if (itemId != null) putExtra(MainActivity.EXTRA_ITEM_ID, itemId) }
     val pending = PendingIntent.getActivity(context, itemId?.hashCode() ?: 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val notification = NotificationCompat.Builder(context, "agent_inbox_new").setSmallIcon(R.drawable.ic_launcher_foreground).setContentTitle(heading).setContentText(title).setAutoCancel(true).setContentIntent(pending).build()
     try { manager.notify(itemId?.hashCode() ?: 4201, notification) } catch (_: SecurityException) { }

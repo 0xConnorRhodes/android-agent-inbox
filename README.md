@@ -71,13 +71,24 @@ tick) when a long press arms the cancel.
 
 ## Notifications
 
-Filing notifications are published server-side to the ntfy topic
-(the API's send_filing_notification). The app registers as a
-UnifiedPush receiver the common way (AgentInboxPushService,
-PushRegistrar on launch): a delivered message posts a notification
-whose tap opens the app, on the item when the payload carries an
-item id. The real API has no device registration route, so
-registration is local, with the distributor only.
+Filing (created) and revision (updated) notifications are sent
+server-side by the API's send_item_notification. The app registers
+as a UnifiedPush receiver the common way (AgentInboxPushService,
+PushRegistrar on launch) and ships its endpoint to the API's
+/push/register route on registration and on every app open; the
+API POSTs the item payload to every registered endpoint, and if
+none of them deliver it falls back to the shared ntfy topic (whose
+click URL is the item's agentinbox:// deep link), so exactly one
+channel delivers per event. A delivered message posts a
+notification (handleInboxPush, the one message path) whose tap
+opens the app on that item. The API persists the latest attempt's
+outcome on the item (notification_event / notification_at /
+notification_error), so a failed delivery stays visible on a GET
+of the item instead of only riding the filing response. The
+debug-only PushTestReceiver (src/debug) drives handleInboxPush
+with the server's exact payload; the push-notifications e2e
+scenario uses it to prove a backgrounded push posts the
+notification and a tap opens the item detail.
 
 ## E2E builds
 

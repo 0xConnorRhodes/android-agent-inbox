@@ -52,6 +52,9 @@ def view(doc):
         "attachment": doc.get("attachment"), "source": doc.get("source"),
         "status": doc["status"], "created_at": doc["created_at"],
         "updated_at": doc["updated_at"],
+        "notification_event": doc.get("notification_event"),
+        "notification_at": doc.get("notification_at"),
+        "notification_error": doc.get("notification_error"),
         "replies": [dict(r) for r in doc.get("replies", [])],
     }
 
