@@ -239,7 +239,11 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
     var editorQuote by remember(item.id) { mutableStateOf<String?>(null) }
     var editorIndex by remember(item.id) { mutableStateOf<Int?>(null) }
     var editorText by remember(item.id) { mutableStateOf("") }
-    val bodyAnnotated = remember(item.id, pendingComments) { buildBodyAnnotated(item.body, pendingComments) }
+    var editingBody by remember(item.id) { mutableStateOf(false) }
+    var editBodyText by remember(item.id) { mutableStateOf("") }
+    var showingOriginal by remember(item.id) { mutableStateOf(false) }
+    val displayedBody = item.displayBody(showingOriginal)
+    val bodyAnnotated = remember(item.id, displayedBody, pendingComments, showingOriginal) { buildBodyAnnotated(displayedBody, if (showingOriginal) emptyList() else pendingComments) }
     var bodyValue by remember(item.id) { mutableStateOf(TextFieldValue(bodyAnnotated)) }
     LaunchedEffect(bodyAnnotated) { bodyValue = bodyValue.copy(annotatedString = bodyAnnotated) }
     val selStart = minOf(bodyValue.selection.start, bodyValue.selection.end)
@@ -290,8 +294,9 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
     Box(Modifier.fillMaxSize().onGloballyPositioned { overlayOrigin = it.positionInRoot() }) {
     LazyColumn(state = detailListState, modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         item {
-            Row { Text(item.kindLabel, fontWeight = FontWeight.Bold); Spacer(Modifier.padding(6.dp)); Text(item.timeLabel) }
+            Row { Text(item.kindLabel, fontWeight = FontWeight.Bold); Spacer(Modifier.padding(6.dp)); Text(item.timeLabel); if (item.edited) { Spacer(Modifier.padding(6.dp)); Text("edited", fontWeight = FontWeight.Bold, modifier = Modifier.testTag("edited_badge")) } }
             Text(item.title, style = MaterialTheme.typography.headlineSmall)
+            if (item.edited) Text("Edited " + item.editedTimeLabel, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("edited_time"))
             if (!item.link.isNullOrBlank()) Text("Link: " + item.link, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("item_link"))
             if (!item.attachment.isNullOrBlank()) Text("Attachment: " + item.attachment, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("item_attachment"))
             Spacer(Modifier.height(8.dp))
@@ -310,8 +315,21 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; cm.setPrimaryClip(ClipData.newPlainText("Agent Inbox item", item.body)) }) { Text("Copy text") }
+                if (item.canEditBody && !editingBody) OutlinedButton(onClick = { editBodyText = item.body; showingOriginal = false; editingBody = true }, modifier = Modifier.testTag("edit_text_button")) { Text("Edit text") }
+                if (item.edited) OutlinedButton(onClick = { showingOriginal = !showingOriginal }, modifier = Modifier.testTag("toggle_original_button")) { Text(if (showingOriginal) "Show current" else "Show original") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (item.status == ItemStatus.ACTIONED) OutlinedButton(onClick = { vm.action(item.id, "unaction") }) { Text("Unaction") } else OutlinedButton(onClick = { vm.action(item.id, "actioned") }) { Text("Mark actioned") }
                 if (item.status == ItemStatus.ACTIONED) OutlinedButton(onClick = { vm.archive(item.id) }) { Text("Archive") }
+            }
+            if (editingBody) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = editBodyText, onValueChange = { editBodyText = it }, label = { Text("Draft text") }, modifier = Modifier.fillMaxWidth().testTag("edit_body_field"))
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { editingBody = false }, modifier = Modifier.testTag("cancel_edit_button")) { Text("Cancel") }
+                    Button(onClick = { vm.editBody(item.id, editBodyText) { editingBody = false } }, modifier = Modifier.testTag("save_edit_button")) { Text("Save edit") }
+                }
             }
             if (item.replies.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Text("Replies", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         }

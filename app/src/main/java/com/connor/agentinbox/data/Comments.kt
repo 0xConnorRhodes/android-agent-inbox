@@ -61,6 +61,11 @@ fun formatCommentsMessage(title: String, comments: List<DraftComment>, generalTe
 fun formatReplyPreview(title: String, comments: List<DraftComment>, generalText: String): String =
     if (comments.isEmpty()) generalText.trim() else formatCommentsMessage(title, comments, generalText)
 
+/** The POST /items/<id>/edit payload: {body}. The server keeps the
+ *  filed text in original_body and appends the new body to
+ *  edit_history; an unchanged body records nothing. */
+fun editPayload(body: String): JSONObject = JSONObject().put("body", body)
+
 /** The POST /items/<id>/reply payload: {text?, comments?}. Text is
  *  omitted when blank so a comments-only reply stays valid. */
 fun replyPayload(text: String, comments: List<DraftComment>): JSONObject {

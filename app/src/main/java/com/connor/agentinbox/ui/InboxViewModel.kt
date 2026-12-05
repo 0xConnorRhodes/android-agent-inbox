@@ -21,6 +21,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     fun open(id: String) = repo.openItem(id)
     fun clearDetail() = repo.clearDetail()
     fun reply(id: String, text: String, comments: List<DraftComment> = emptyList()) = repo.reply(id, text, comments)
+    fun editBody(id: String, body: String, onSuccess: () -> Unit = {}) = repo.editBody(id, body, onSuccess)
     fun action(id: String, action: String) = repo.action(id, action)
     fun archive(id: String) = repo.archive(id)
     fun archiveAllActioned() = repo.archiveAllActioned()

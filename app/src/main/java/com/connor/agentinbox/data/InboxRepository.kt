@@ -91,6 +91,11 @@ class InboxRepository(context: Context, private val api: InboxApi = InboxApi()) 
             try { api.reply(id, text, comments); _messages.tryEmit("Reply sent"); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
         }
     }
+    fun editBody(id: String, body: String, onSuccess: () -> Unit = {}) {
+        scope.launch {
+            try { api.edit(id, body); _messages.tryEmit("Text edited"); onSuccess(); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
+        }
+    }
     fun action(id: String, action: String) {
         scope.launch {
             try { api.action(id, action); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }

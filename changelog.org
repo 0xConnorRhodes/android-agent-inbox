@@ -1,3 +1,23 @@
+* Agent Inbox: edit draft text in the app
+<2026-12-04 Fri>
+
+The item detail screen can now edit an item's body, matching the
+web app. An Edit text button (every status except archived, the
+same rule the web uses) opens the full body in an editor with
+Save edit and Cancel; saving posts to the existing
+/items/<id>/edit endpoint, and a failed save surfaces the raw
+error while the editor stays open. Edited items show an "edited"
+marker and the edit time in the detail header, and a Show
+original / Show current toggle switches the rendered body
+between the current text and the preserved original (comments
+keep anchoring to the current text). Unit tests cover the wire
+parsing, the per-status edit visibility, the display-body
+switch, and the edit payload; the new e2e scenario (edit-text.sh)
+covers the edit, the toggle, Cancel, and the archived item's
+missing Edit text button in both fold postures, and the e2e
+backend double grew the edit route and the edit fields on its
+item view.
+
 * Agent Inbox: annotate in place from the selection toolbar (v8)
 <2026-12-02 Wed>
 

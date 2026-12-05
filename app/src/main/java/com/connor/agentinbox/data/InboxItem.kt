@@ -26,12 +26,27 @@ data class InboxItem(
     val link: String? = null,
     val attachment: String? = null,
     val source: String? = null,
+    // Edit state (item_view): original_body is always on the wire
+    // (the filed text; the server falls back to body when no edit
+    // ever happened), edited/edited_at mark Connor's own edits.
+    val originalBody: String = body,
+    val edited: Boolean = false,
+    val editedAt: String? = null,
 ) {
     val kindLabel: String get() = when (kind.lowercase().trim()) {
         "draft" -> "Draft"; "document", "doc" -> "Document"; "research" -> "Research"
         else -> kind.replaceFirstChar { it.uppercase() }.ifBlank { "Draft" }
     }
     val timeLabel: String get() = createdAt?.take(16)?.replace("T", " ") ?: ""
+    val editedTimeLabel: String get() = editedAt?.take(16)?.replace("T", " ") ?: ""
+    /** The web app's rule: Edit text is offered for every status
+     *  except archived (the API refuses archived edits too). */
+    val canEditBody: Boolean get() = status != ItemStatus.ARCHIVED
+    /** The body the detail screen renders: the preserved original
+     *  while Show original is toggled on (edited items only), else
+     *  the current body. */
+    fun displayBody(showingOriginal: Boolean): String =
+        if (showingOriginal && edited) originalBody else body
     companion object {
         fun parse(o: JSONObject): InboxItem {
             val body = o.optString("body", o.optString("text", ""))
@@ -45,6 +60,9 @@ data class InboxItem(
                 status = ItemStatus.from(o.optString("status", "")),
                 createdAt = listOf("created_at", "filed_at", "createdAt", "time", "updated_at").map { o.optString(it, "") }.firstOrNull { it.isNotEmpty() && it != "null" },
                 replies = parseReplies(o.optJSONArray("replies")),
+                originalBody = o.optString("original_body", "").takeIf { it.isNotEmpty() && it != "null" } ?: body,
+                edited = o.optBoolean("edited", false),
+                editedAt = o.optString("edited_at", "").takeIf { it.isNotEmpty() && it != "null" },
                 link = o.optString("link", "").takeIf { it.isNotEmpty() && it != "null" },
                 attachment = o.optString("attachment", "").takeIf { it.isNotEmpty() && it != "null" },
                 source = o.optString("source", "").takeIf { it.isNotEmpty() && it != "null" },
