@@ -16,7 +16,9 @@ quote and text (the 2026-12-02 comments contract). List returns
 {"items": [...]}, newest first. archive-actioned returns
 {"archived": n}. State rules mirror the real store: the edit route mirrors the
 real store edit_body and view() carries the same edit fields as
-the real item_view. Reply sets replied, unaction returns an actioned item to replied when it has
+the real item_view. view() also carries the revision note: the
+item's current `note` and any `note` on its edit_history entries,
+mirroring item_view (seeded docs may set both; absent stays null). Reply sets replied, unaction returns an actioned item to replied when it has
 replies else ready, archive only matters from actioned in the app
 flow (the store accepts it from any non-archived status).
 
@@ -50,6 +52,7 @@ def view(doc):
     return {
         "id": doc["id"], "title": doc["title"], "kind": doc["kind"],
         "body": doc["body"],
+        "note": doc.get("note"),
         "original_body": (doc.get("original_body")
                           if doc.get("original_body") is not None
                           else doc["body"]),

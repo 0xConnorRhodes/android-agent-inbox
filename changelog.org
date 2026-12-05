@@ -1,3 +1,23 @@
+* Agent Inbox: Agent reply note shown with the updated item
+<2026-12-05 Sat>
+
+When agent revises an item in response to Connor's reply, the
+item now carries her concise note about what she did (the API's
+new `note` on the current revision, with a matching note on each
+edit_history entry). The detail screen shows, in order, Connor's
+latest reply, agent note in a distinct card labeled "agent's
+reply" (long notes collapse behind Show more), and then the
+updated body. A History section below lists past revisions
+newest first, each with its note above its body; the entry that
+merely mirrors the current revision is skipped. List rows preview
+the note on one line. Items filed or revised before notes existed
+have no note and render exactly as before. Unit tests cover the
+wire parsing, the current-mirror dedupe, and the legacy shape; the
+new e2e scenario (reply-note.sh) covers the list preview, the
+detail ordering (reply above note above body), the History
+ordering, and the no-note item in both fold postures, and the e2e
+backend double's item view grew the note fields.
+
 * Agent Inbox: edit draft text in the app (v10)
 <2026-12-04 Fri>
 

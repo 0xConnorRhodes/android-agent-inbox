@@ -17,6 +17,12 @@ enum class ItemStatus(val key: String) {
 
 data class Reply(val id: String, val text: String, val createdAt: String?, val author: String?, val comments: List<DraftComment> = emptyList())
 
+/** One past state of the item from the server's edit_history: the
+ *  body as it stood after that revision, when it was saved, and
+ *  agent note for that revision when she supplied one. Notes
+ *  are newer than history itself, so a missing note stays null. */
+data class Revision(val body: String, val editedAt: String?, val note: String?)
+
 data class InboxItem(
     val id: String, val kind: String, val title: String, val body: String,
     val snippet: String, val status: ItemStatus, val createdAt: String?,
@@ -32,6 +38,14 @@ data class InboxItem(
     val originalBody: String = body,
     val edited: Boolean = false,
     val editedAt: String? = null,
+    // agent note for the current revision (item_view `note`):
+    // her concise message about what she did, shown above the body
+    // on the detail screen and previewed in the list. Null on items
+    // filed or revised before notes existed.
+    val note: String? = null,
+    // Past revisions from item_view edit_history, in server order
+    // (oldest first); empty on items that were never revised.
+    val history: List<Revision> = emptyList(),
 ) {
     val kindLabel: String get() = when (kind.lowercase().trim()) {
         "draft" -> "Draft"; "document", "doc" -> "Document"; "research" -> "Research"
@@ -47,6 +61,17 @@ data class InboxItem(
      *  the current body. */
     fun displayBody(showingOriginal: Boolean): String =
         if (showingOriginal && edited) originalBody else body
+    /** The latest reply Connor sent, the one the current revision
+     *  answers; null when he has not replied yet. */
+    val latestReply: Reply? get() = replies.lastOrNull()
+    /** Past revisions for the History section, newest first. An
+     *  entry that merely mirrors the current revision (same body
+     *  and same note) is dropped so the current text is not
+     *  repeated back under History. */
+    fun pastRevisions(): List<Revision> =
+        history.filterNot { it.body == body && it.note == note }.asReversed()
+    /** One-line list preview of the current note, or null. */
+    val notePreview: String? get() = note?.replace("\n", " ")?.takeIf { it.isNotBlank() }
     companion object {
         fun parse(o: JSONObject): InboxItem {
             val body = o.optString("body", o.optString("text", ""))
@@ -63,6 +88,8 @@ data class InboxItem(
                 originalBody = o.optString("original_body", "").takeIf { it.isNotEmpty() && it != "null" } ?: body,
                 edited = o.optBoolean("edited", false),
                 editedAt = o.optString("edited_at", "").takeIf { it.isNotEmpty() && it != "null" },
+                note = o.optString("note", "").takeIf { it.isNotEmpty() && it != "null" },
+                history = parseHistory(o.optJSONArray("edit_history")),
                 link = o.optString("link", "").takeIf { it.isNotEmpty() && it != "null" },
                 attachment = o.optString("attachment", "").takeIf { it.isNotEmpty() && it != "null" },
                 source = o.optString("source", "").takeIf { it.isNotEmpty() && it != "null" },
@@ -85,6 +112,17 @@ data class InboxItem(
                 val q = co.optString("quote", "")
                 val t = co.optString("text", "")
                 if (q.isBlank() && t.isBlank()) null else DraftComment(q, t)
+            }
+        }
+        fun parseHistory(arr: JSONArray?): List<Revision> {
+            if (arr == null) return emptyList()
+            return (0 until arr.length()).mapNotNull { i ->
+                val e = arr.optJSONObject(i) ?: return@mapNotNull null
+                Revision(
+                    e.optString("body", ""),
+                    e.optString("edited_at", "").takeIf { it.isNotEmpty() && it != "null" },
+                    e.optString("note", "").takeIf { it.isNotEmpty() && it != "null" },
+                )
             }
         }
         fun parseList(json: String): List<InboxItem> {

@@ -198,6 +198,7 @@ private fun ItemRow(item: InboxItem, onOpen: (String) -> Unit) {
             Row { Text(item.kindLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold); Spacer(Modifier.padding(6.dp)); Text(item.timeLabel, style = MaterialTheme.typography.labelMedium) }
             Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(item.snippet, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (item.notePreview != null) Text("Agent: " + item.notePreview, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("note_preview"))
         }
     }
 }
@@ -242,6 +243,8 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
     var editBodyText by remember(item.id) { mutableStateOf("") }
     var showingOriginal by remember(item.id) { mutableStateOf(false) }
     val displayedBody = item.displayBody(showingOriginal)
+    val pastRevisions = item.pastRevisions()
+    val currentNote = item.note
     val bodyAnnotated = remember(item.id, displayedBody, pendingComments, showingOriginal) { buildBodyAnnotated(displayedBody, if (showingOriginal) emptyList() else pendingComments) }
     var bodyValue by remember(item.id) { mutableStateOf(TextFieldValue(bodyAnnotated)) }
     LaunchedEffect(bodyAnnotated) { bodyValue = bodyValue.copy(annotatedString = bodyAnnotated) }
@@ -300,6 +303,21 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             if (!item.attachment.isNullOrBlank()) Text("Attachment: " + item.attachment, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("item_attachment"))
             Spacer(Modifier.height(8.dp))
         }
+        if (currentNote != null) {
+            item {
+                val latest = item.latestReply
+                if (latest != null && (latest.text.isNotBlank() || latest.comments.isNotEmpty())) {
+                    Text("Your latest reply", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    if (latest.text.isNotBlank()) Text(latest.text, style = MaterialTheme.typography.bodyMedium)
+                    latest.comments.forEachIndexed { i, c -> Text((i + 1).toString() + ". On: \"" + c.quote + "\"", style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic); Text("   Comment: " + c.text, style = MaterialTheme.typography.bodySmall) }
+                    if (!latest.createdAt.isNullOrBlank()) Text(latest.createdAt, style = MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.height(8.dp))
+                }
+                AgentNoteCard(currentNote)
+                Spacer(Modifier.height(12.dp))
+            }
+        }
         item {
             // Selectable body: one read-only text field holding the
             // whole rendered body as an annotated string, so a
@@ -331,6 +349,16 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
                 }
             }
             if (item.replies.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Text("Replies", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        }
+        if (pastRevisions.isNotEmpty()) {
+            item { Spacer(Modifier.height(12.dp)); Text("History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("history_header")) }
+            items(pastRevisions) { rev ->
+                Column(Modifier.padding(vertical = 4.dp)) {
+                    if (rev.note != null) { AgentNoteCard(rev.note); Spacer(Modifier.height(4.dp)) }
+                    ExpandableText(rev.body, MaterialTheme.typography.bodyMedium)
+                    if (!rev.editedAt.isNullOrBlank()) Text(rev.editedAt.take(16).replace("T", " "), style = MaterialTheme.typography.labelSmall)
+                }
+            }
         }
         if (pendingComments.isNotEmpty()) {
             item { Spacer(Modifier.height(12.dp)); Text("Comments", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
@@ -495,6 +523,31 @@ private fun SelectionToolbarMenu(toolbar: AnnotateTextToolbar, overlayOrigin: Of
             TextButton(onClick = { toolbar.onAddComment(); toolbar.hide() }, modifier = Modifier.testTag("selection_add_comment")) { Text("Add comment") }
         }
     }
+}
+
+/** agent note for one revision: a visually distinct card
+ *  labeled as her reply, the note rendered in full. Long notes
+ *  collapse to a few lines behind a Show more toggle (the expand
+ *  affordance appears only when the text actually overflows). */
+@Composable
+private fun AgentNoteCard(note: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().testTag("agent_note")) {
+        Column(Modifier.padding(10.dp)) {
+            Text("Agent reply", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.height(4.dp))
+            ExpandableText(note, MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+private const val COLLAPSED_TEXT_LINES = 6
+
+@Composable
+private fun ExpandableText(text: String, style: androidx.compose.ui.text.TextStyle) {
+    var expanded by remember(text) { mutableStateOf(false) }
+    var overflow by remember(text) { mutableStateOf(false) }
+    Text(text, style = style, maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_TEXT_LINES, overflow = TextOverflow.Ellipsis, onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow })
+    if (overflow) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Show more") }
 }
 
 @Composable
