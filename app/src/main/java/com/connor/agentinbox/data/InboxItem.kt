@@ -103,7 +103,6 @@ data class InboxItem(
 }
 
 data class InboxSections(val ready: List<InboxItem>, val replied: List<InboxItem>, val actioned: List<InboxItem>, val archived: List<InboxItem>) {
-    val readyCount: Int get() = ready.size
     companion object {
         fun group(items: List<InboxItem>): InboxSections = InboxSections(items.filter { it.status == ItemStatus.READY }, items.filter { it.status == ItemStatus.REPLIED }, items.filter { it.status == ItemStatus.ACTIONED }, items.filter { it.status == ItemStatus.ARCHIVED })
     }

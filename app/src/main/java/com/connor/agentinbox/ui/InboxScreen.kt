@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -134,7 +133,7 @@ fun InboxScreen(vm: InboxViewModel, list: ListUiState, detail: DetailUiState?, o
     }
     var query by remember { mutableStateOf("") }
     Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = {
-        TopAppBar(title = { Row(verticalAlignment = Alignment.CenterVertically) { Text("Agent Inbox"); val count = (list as? ListUiState.Ready)?.sections?.readyCount ?: 0; if (count > 0) { Spacer(Modifier.padding(4.dp)); Badge { Text(count.toString()) } } } }, actions = { IconButton(onClick = { vm.refresh(query) }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh") } })
+        TopAppBar(title = { Text("Agent Inbox") }, actions = { IconButton(onClick = { vm.refresh(query) }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh") } })
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp)) {
             OutlinedTextField(value = query, onValueChange = { query = it; vm.search(it) }, label = { Text("Search") }, leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("search_field"))
