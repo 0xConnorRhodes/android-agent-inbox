@@ -106,6 +106,11 @@ e2e_scroll_to_text "Agent reply" || fail "note card not reachable folded"
 e2e_assert_text "AgentNoteToken$RUN_ID"
 e2e_screenshot 04-detail-folded
 e2e_assert_status_bar_legible "$E2E_OUT/04-detail-folded.png" folded
+# Back to the list before unfolding: a relaunch intent is delivered
+# to the running instance, so from the detail screen the list (and
+# its "Ready (2)" header) never comes back on its own.
+adb_e shell input keyevent 4
+e2e_wait_text "Ready (2)" 15
 _e2e_unfold
 e2e_launch "$PKG/.MainActivity"
 e2e_wait_text "Ready (2)" 20
