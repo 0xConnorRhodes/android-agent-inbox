@@ -34,15 +34,16 @@ hide_keyboard() {
     done
 }
 
-replace_editor_body() { # new-body-text
-    # Tap the editor field by its raw markdown source (the rendered
-    # body never shows the leading '# '), select all, delete, type.
-    e2e_tap_text_substring "# Draft for Dana" || fail "edit field not tappable"
+replace_editor_body() { # tap-substring new-body-text
+    # Tap the editor field by its current raw text (the markdown
+    # source, which the rendered body never shows verbatim), select
+    # all, delete, type the replacement.
+    e2e_tap_text_substring "$1" || fail "edit field not tappable"
     sleep 1
     adb_e shell input keycombination CTRL_LEFT A >/dev/null 2>&1 || true
     adb_e shell input keyevent DEL >/dev/null 2>&1 || true
     sleep 1
-    adb_e shell input text "$1"
+    adb_e shell input text "$2"
     sleep 1
 }
 
@@ -68,7 +69,7 @@ e2e_assert_text "Cancel"
 # The editor is prefilled with the full raw body (markdown source,
 # which the rendered body never shows verbatim).
 e2e_assert_text "# Draft for Dana"
-replace_editor_body "EditedBodyToken$RUN_ID"
+replace_editor_body "# Draft for Dana" "EditedBodyToken$RUN_ID"
 hide_keyboard
 e2e_tap_text "Save edit"
 e2e_wait_text "EditedBodyToken$RUN_ID" 15
@@ -106,7 +107,7 @@ echo "e2e: original toggle shows the filed text and back"
 # --- Cancel discards ------------------------------------------------------
 e2e_tap_text "Edit text"
 e2e_wait_text "Save edit" 15
-replace_editor_body "CancelToken$RUN_ID"
+replace_editor_body "EditedBodyToken" "CancelToken$RUN_ID"
 hide_keyboard
 e2e_tap_text "Cancel"
 sleep 1
