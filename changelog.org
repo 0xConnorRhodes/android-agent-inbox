@@ -1,3 +1,12 @@
+* Agent Inbox: count badge removed from the title bar (v9)
+<2026-12-04 Fri>
+
+The list screen's top bar no longer shows the count badge next
+to the "Agent Inbox" title. The title stands alone; the section
+headers below keep their own counts (Ready, Replied, Actioned,
+Archived). The readyCount property that only fed the badge is
+gone, and its unit test now asserts the ready list size directly.
+
 * Agent Inbox: notifications for new and updated items open the item
 <2026-12-04 Fri>
 
@@ -15,6 +24,7 @@ intent matches Dev Queue Manager's flags. A new e2e scenario
 created and updated pushes, checks both notifications in the
 shade, and taps the updated one to land on the item's detail
 screen.
+
 
 * Agent Inbox: annotate in place from the selection toolbar (v8)
 <2026-12-02 Wed>
