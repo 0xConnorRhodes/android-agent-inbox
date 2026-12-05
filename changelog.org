@@ -27,7 +27,7 @@ headers below keep their own counts (Ready, Replied, Actioned,
 Archived). The readyCount property that only fed the badge is
 gone, and its unit test now asserts the ready list size directly.
 
-* Agent Inbox: notifications for new and updated items open the item
+* Agent Inbox: notifications for new and updated items open the item (v11)
 <2026-12-04 Fri>
 
 Filing and revision notifications now have an e2e-proven path to
