@@ -57,7 +57,16 @@ ai_start_backend
 adb_e shell am force-stop "$PKG"
 AI_SEED "$(seed)"
 AI_LAUNCH
-e2e_wait_text "Ready (1)" 15
+# The first list fetch can race the pooled emulator's networking
+# (the app lands in "Failed to connect" though the double is up):
+# tap Retry and keep waiting, the comments.sh pattern.
+ready=""
+for i in $(seq 1 40); do
+    if e2e_text_on_screen "Ready (1)"; then ready=1; break; fi
+    if e2e_text_on_screen "Failed to connect"; then e2e_tap_text "Retry" || true; fi
+    sleep 1
+done
+[ -n "$ready" ] || fail "list did not load after launch (with Retry taps)"
 e2e_tap_text "Long revised draft $RUN_ID"
 e2e_wait_text "CurrentBodyToken$RUN_ID" 15
 
@@ -77,14 +86,28 @@ fi
 echo "e2e: history starts folded behind the count row"
 
 # --- tap expands: newest first, note above body ------------------------
-e2e_tap_text "History · 3 versions"
-e2e_wait_text "NewestNoteToken$RUN_ID" 15
+# Verify-and-retry the tap: a tap that lands while the LazyColumn is
+# still settling after the scroll hunt is swallowed (the documented
+# comments.sh trap). The expanded revision sits below the row at the
+# very bottom of the viewport, so it is only composed once scrolled
+# to: the check scrolls to the newest note instead of merely looking
+# for it in the current dump.
+sleep 1
+expanded=""
+for i in 1 2 3; do
+    e2e_tap_text "History · 3 versions" || true
+    sleep 1
+    if e2e_scroll_to_text "NewestNoteToken$RUN_ID third pass." 6; then expanded=1; break; fi
+    e2e_scroll_to_text "History · 3 versions" 6 || true
+    sleep 1
+done
+[ -n "$expanded" ] || fail "history did not expand after tapping the row"
 e2e_assert_text "NewestBodyToken$RUN_ID"
 ny=$(y_top "NewestNoteToken$RUN_ID"); nby=$(y_top "NewestBodyToken$RUN_ID")
 [ -n "$ny" ] && [ -n "$nby" ] || fail "expanded history missing a node (ny=$ny nby=$nby)"
 [ "$ny" -lt "$nby" ] || fail "newest history note is not above its body ($ny !< $nby)"
 echo "e2e: tapping the row expands history, newest note ($ny) above its body ($nby)"
-e2e_scroll_to_text "OldestBodyToken$RUN_ID" || fail "oldest revision not reachable after expanding"
+e2e_scroll_to_text "OldestBodyToken$RUN_ID the first filed version." || fail "oldest revision not reachable after expanding"
 e2e_assert_text "OldestNoteToken$RUN_ID"
 # The bar stays pinned even scrolled to the very end of the history.
 e2e_assert_text "Send reply"
@@ -93,12 +116,18 @@ e2e_screenshot 02-history-expanded
 e2e_assert_status_bar_legible "$E2E_OUT/02-history-expanded.png" history-expanded
 
 # --- tap again folds ----------------------------------------------------
-e2e_scroll_to_text "History · 3 versions" || fail "History row not found for re-fold"
-e2e_tap_text "History · 3 versions"
-sleep 1
-if e2e_text_on_screen "NewestNoteToken$RUN_ID"; then
-    fail "history content still visible after folding the row again"
-fi
+# Folded is proven by search: with the row back in view, a short
+# scroll hunt for the newest note must come up empty (when expanded,
+# the note is within a swipe or two below the row).
+folded=""
+for i in 1 2 3; do
+    e2e_scroll_to_text "History · 3 versions" 8 || fail "History row not found for re-fold"
+    sleep 1
+    e2e_tap_text "History · 3 versions" || true
+    sleep 1
+    if ! e2e_scroll_to_text "NewestNoteToken$RUN_ID third pass." 3; then folded=1; break; fi
+done
+[ -n "$folded" ] || fail "history content still visible after folding the row again"
 echo "e2e: tapping the row again folds history away"
 e2e_screenshot 03-history-folded
 e2e_assert_status_bar_legible "$E2E_OUT/03-history-folded.png" history-folded
