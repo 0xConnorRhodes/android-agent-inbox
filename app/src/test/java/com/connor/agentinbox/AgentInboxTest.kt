@@ -13,6 +13,7 @@ import com.connor.agentinbox.data.formatCommentsMessage
 import com.connor.agentinbox.data.formatReplyPreview
 import com.connor.agentinbox.data.quotePreview
 import com.connor.agentinbox.data.replyPayload
+import com.connor.agentinbox.data.editPayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,4 +42,8 @@ class AgentInboxTest {
     @Test fun replyPayloadShape() { val commentsOnly = replyPayload("", listOf(DraftComment("q1", "t1"))); assertTrue(!commentsOnly.has("text")); assertEquals(1, commentsOnly.getJSONArray("comments").length()); assertEquals("q1", commentsOnly.getJSONArray("comments").getJSONObject(0).getString("quote")); val both = replyPayload(" general ", listOf(DraftComment("q", "t"))); assertEquals("general", both.getString("text")); assertEquals(1, both.getJSONArray("comments").length()); val plain = replyPayload("hi", emptyList()); assertEquals("hi", plain.getString("text")); assertTrue(!plain.has("comments")) }
     @Test fun quotePreviewTruncatesLongQuotes() { val short = "short passage"; assertEquals(short, quotePreview(short)); val exact = "x".repeat(240); assertEquals(exact, quotePreview(exact)); val preview = quotePreview("x".repeat(300)); assertEquals(241, preview.length); assertTrue(preview.endsWith("…")); assertEquals("x".repeat(240), preview.dropLast(1)) }
     @Test fun archiveAllCollectsIds() { val done = archiveAllActioned(listOf("a", "b"), { }, { }); assertEquals(listOf("a", "b"), done) }
+    @Test fun parsesEditFields() { val edited = InboxItem.parseDetail("""{"id":"item-20","kind":"Draft","title":"D","body":"Current text","original_body":"Filed text","edited":true,"edited_at":"2026-12-04T10:00:00Z","status":"ready","replies":[]}"""); assertEquals("Filed text", edited.originalBody); assertTrue(edited.edited); assertEquals("2026-12-04T10:00:00Z", edited.editedAt); assertEquals("2026-12-04 10:00", edited.editedTimeLabel); val legacy = InboxItem.parseDetail("""{"id":"item-21","kind":"Draft","title":"D","body":"Only text","status":"ready","replies":[]}"""); assertTrue(!legacy.edited); assertEquals(null, legacy.editedAt); assertEquals("Only text", legacy.originalBody) }
+    @Test fun editVisibilityByStatus() { val template = """{"id":"i","kind":"Draft","title":"D","body":"B","status":"STATUS","replies":[]}"""; val cases = listOf("ready" to true, "replied" to true, "actioned" to true, "archived" to false); for ((status, expected) in cases) { val item = InboxItem.parseDetail(template.replace("STATUS", status)); assertEquals(expected, item.canEditBody) } }
+    @Test fun displayBodySwitchesToOriginalOnlyWhenEdited() { val edited = InboxItem.parseDetail("""{"id":"i","kind":"Draft","title":"D","body":"New","original_body":"Old","edited":true,"edited_at":"2026-12-04T10:00:00Z","status":"ready","replies":[]}"""); assertEquals("Old", edited.displayBody(true)); assertEquals("New", edited.displayBody(false)); val plain = InboxItem.parseDetail("""{"id":"i","kind":"Draft","title":"D","body":"Same","status":"ready","replies":[]}"""); assertEquals("Same", plain.displayBody(true)); assertEquals("Same", plain.displayBody(false)) }
+    @Test fun editPayloadShape() { val payload = editPayload("replacement body"); assertEquals("replacement body", payload.getString("body")); assertEquals(1, payload.length()) }
 }

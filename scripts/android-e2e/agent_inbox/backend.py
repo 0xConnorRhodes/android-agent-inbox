@@ -14,8 +14,9 @@ created_at, updated_at, replies: [{text, timestamp, comments?:
 valid with non-empty text OR at least one comment with non-empty
 quote and text (the 2026-12-02 comments contract). List returns
 {"items": [...]}, newest first. archive-actioned returns
-{"archived": n}. State rules mirror the real store: reply sets
-replied, unaction returns an actioned item to replied when it has
+{"archived": n}. State rules mirror the real store: the edit route mirrors the
+real store edit_body and view() carries the same edit fields as
+the real item_view. Reply sets replied, unaction returns an actioned item to replied when it has
 replies else ready, archive only matters from actioned in the app
 flow (the store accepts it from any non-archived status).
 
@@ -48,7 +49,14 @@ def now():
 def view(doc):
     return {
         "id": doc["id"], "title": doc["title"], "kind": doc["kind"],
-        "body": doc["body"], "link": doc.get("link"),
+        "body": doc["body"],
+        "original_body": (doc.get("original_body")
+                          if doc.get("original_body") is not None
+                          else doc["body"]),
+        "edited": bool(doc.get("edited_at")),
+        "edited_at": doc.get("edited_at"),
+        "edit_history": [dict(e) for e in doc.get("edit_history") or []],
+        "link": doc.get("link"),
         "attachment": doc.get("attachment"), "source": doc.get("source"),
         "status": doc["status"], "created_at": doc["created_at"],
         "updated_at": doc["updated_at"],
@@ -191,6 +199,26 @@ class Handler(BaseHTTPRequestHandler):
                     reply["comments"] = comments
                 doc.setdefault("replies", []).append(reply)
                 doc["status"] = "replied"
+            elif action == "edit":
+                # Mirrors modules/agent_inbox.py edit_body: the body
+                # is required, archived items refuse, the filed text
+                # survives in original_body, a real change appends
+                # to edit_history and stamps edited_at, a no-op
+                # records nothing.
+                if body.get("body") is None:
+                    self._send(400, {"detail": "body is required"})
+                    return
+                if doc["status"] == "archived":
+                    self._send(400, {"detail": "cannot edit an archived item"})
+                    return
+                if doc.get("original_body") is None:
+                    doc["original_body"] = doc["body"]
+                if body["body"] != doc["body"]:
+                    stamp = now()
+                    doc.setdefault("edit_history", []).append(
+                        {"body": body["body"], "edited_at": stamp})
+                    doc["body"] = body["body"]
+                    doc["edited_at"] = stamp
             elif action == "actioned":
                 if doc["status"] == "archived":
                     self._send(400, {"detail": "cannot action an archived item"})
