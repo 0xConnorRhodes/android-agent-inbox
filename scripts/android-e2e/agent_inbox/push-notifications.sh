@@ -40,6 +40,7 @@ adb_e shell am force-stop "$PKG"
 AI_SEED "$(ai_seed_items "$RUN_ID")"
 AI_LAUNCH
 e2e_wait_text "Draft for Dana" 20
+adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 
 # Background the app: the pushes below must post while the app is
 # not on screen. Poll until focus has actually left the package.
