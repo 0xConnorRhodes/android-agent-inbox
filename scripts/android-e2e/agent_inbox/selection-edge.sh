@@ -23,6 +23,10 @@
 PKG="${E2E_PKG:?}"
 RUN_ID=$(date +%s)
 
+# A failure mid-leg must not leak the wm overrides into the next
+# scenario on this emulator.
+trap _e2e_posture_reset EXIT
+
 fail() { echo "e2e: FAIL - $*" >&2; exit 1; }
 
 seed_item() {
@@ -68,11 +72,13 @@ open_item() {
 # Long-press words near the right edge until the selection toolbar
 # shows. The toolbar nodes are in the dump even when the card is
 # laid out off screen, so presence here is not the assert; the
-# bounds checks in check_toolbar_on_screen are.
+# bounds checks in check_toolbar_on_screen are. Display size via
+# e2e_disp_size: it prefers the wm OVERRIDE, where a raw wm size
+# parse reads the physical size first and would put the scan's x
+# off the narrowed display entirely (folded leg, 2026-12-05).
 select_word_at_right_edge() {
-    local size w h fx fy x y
-    size=$(adb_e shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | head -1)
-    w=${size%x*}; h=${size#*x}
+    local w h fx fy x y
+    read -r w h <<< "$(e2e_disp_size)"
     for fx in 93 88 96; do
         for fy in 24 30 36 42 20; do
             x=$((w * fx / 100)); y=$((h * fy / 100))
