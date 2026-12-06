@@ -11,6 +11,12 @@
 # toolbar (first action Copy, last action Add comment) fully
 # inside the display, and Select all / Copy still work from that
 # toolbar. Runs against the local double only.
+#
+# Postures are wm overrides, the harness pattern: the pooled fold
+# AVD boots at the inner display (2076x2152), so the folded leg
+# narrows it to the cover display's 1080x2424 @ 420 first, the
+# width where the clipping was reported, and the unfolded leg
+# restores the inner size via _e2e_unfold.
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
@@ -102,11 +108,14 @@ adb_e shell am force-stop "$PKG"
 adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 AI_SEED "$(seed_item)"
 
-# --- folded (default size) ---------------------------------------------
+# --- folded (cover width, wm override) -----------------------------------
+adb_e shell wm size 1080x2424
+adb_e shell wm density 420
+sleep 2
 open_item
 check_toolbar_on_screen folded
 
-# --- unfolded ------------------------------------------------------------
+# --- unfolded (inner display) ---------------------------------------------
 adb_e shell input keyevent 4
 sleep 1
 _e2e_unfold
