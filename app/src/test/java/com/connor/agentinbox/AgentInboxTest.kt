@@ -66,4 +66,7 @@ class AgentInboxTest {
     @Test fun toolbarPlacementClampsToRightEdge() { assertEquals(IntOffset(680, 200), toolbarMenuPlacement(950, 200, 400, 60, 1080, 2400)) }
     @Test fun toolbarPlacementClampsNegativeAndBottom() { assertEquals(IntOffset(0, 2340), toolbarMenuPlacement(-5, 2390, 400, 60, 1080, 2400)) }
     @Test fun toolbarPlacementPinsOversizedCardToOrigin() { assertEquals(IntOffset(0, 0), toolbarMenuPlacement(300, 300, 2000, 3000, 1080, 2400)) }
+    // Folded history (2026-12-05): the collapsed History row is
+    // labeled from the past-revision count the detail screen folds.
+    @Test fun historyHeaderLabelCountsPastRevisions() { val item = InboxItem.parseDetail(notedDetail); assertEquals(2, item.pastRevisions().size); assertEquals("History · 2 versions", com.connor.agentinbox.ui.historyHeaderLabel(item.pastRevisions().size)); assertEquals("History · 6 versions", com.connor.agentinbox.ui.historyHeaderLabel(6)) }
 }

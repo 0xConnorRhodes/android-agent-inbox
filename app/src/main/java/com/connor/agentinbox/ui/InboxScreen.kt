@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,6 +50,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -242,6 +244,8 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
     var editingBody by remember(item.id) { mutableStateOf(false) }
     var editBodyText by remember(item.id) { mutableStateOf("") }
     var showingOriginal by remember(item.id) { mutableStateOf(false) }
+    // History starts folded on every open (Connor's pick, 2026-12-05).
+    var historyExpanded by remember(item.id) { mutableStateOf(false) }
     val displayedBody = item.displayBody(showingOriginal)
     val pastRevisions = item.pastRevisions()
     val currentNote = item.note
@@ -294,7 +298,8 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
         if (granted) startVoice() else { pendingRecord = true; permLauncher.launch(Manifest.permission.RECORD_AUDIO) }
     }
     Box(Modifier.fillMaxSize().onGloballyPositioned { overlayOrigin = it.positionInRoot() }) {
-    LazyColumn(state = detailListState, modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxSize()) {
+    LazyColumn(state = detailListState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)) {
         item {
             Row { Text(item.kindLabel, fontWeight = FontWeight.Bold); Spacer(Modifier.padding(6.dp)); Text(item.timeLabel); if (item.edited) { Spacer(Modifier.padding(6.dp)); Text("edited", fontWeight = FontWeight.Bold, modifier = Modifier.testTag("edited_badge")) } }
             Text(item.title, style = MaterialTheme.typography.headlineSmall)
@@ -351,12 +356,26 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             if (item.replies.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Text("Replies", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         }
         if (pastRevisions.isNotEmpty()) {
-            item { Spacer(Modifier.height(12.dp)); Text("History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("history_header")) }
-            items(pastRevisions) { rev ->
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    if (rev.note != null) { AgentNoteCard(rev.note); Spacer(Modifier.height(4.dp)) }
-                    ExpandableText(rev.body, MaterialTheme.typography.bodyMedium)
-                    if (!rev.revisedAt.isNullOrBlank()) Text(rev.revisedAt.take(16).replace("T", " "), style = MaterialTheme.typography.labelSmall)
+            item {
+                Spacer(Modifier.height(12.dp))
+                // Folded by default: one row naming the version
+                // count; tapping expands the revisions inline
+                // below it, tapping again folds them away.
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { historyExpanded = !historyExpanded }.testTag("history_header"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(historyHeaderLabel(pastRevisions.size), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Icon(if (historyExpanded) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = if (historyExpanded) "Collapse history" else "Expand history")
+                }
+            }
+            if (historyExpanded) {
+                items(pastRevisions) { rev ->
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                        if (rev.note != null) { AgentNoteCard(rev.note); Spacer(Modifier.height(4.dp)) }
+                        ExpandableText(rev.body, MaterialTheme.typography.bodyMedium)
+                        if (!rev.revisedAt.isNullOrBlank()) Text(rev.revisedAt.take(16).replace("T", " "), style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }
@@ -385,8 +404,19 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             }
         }
         items(item.replies) { r -> Column(Modifier.padding(vertical = 4.dp)) { if (r.text.isNotBlank()) Text(r.text); r.comments.forEachIndexed { i, c -> Text((i + 1).toString() + ". On: \"" + c.quote + "\"", style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic); Text("   Comment: " + c.text, style = MaterialTheme.typography.bodySmall) }; if (!r.createdAt.isNullOrBlank()) Text(r.createdAt, style = MaterialTheme.typography.labelSmall) } }
-        item {
-            Spacer(Modifier.height(12.dp))
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+    // Sticky reply bar (Connor's pick, 2026-12-05): the reply
+    // input and its actions are pinned below the scrolling list,
+    // always reachable without scrolling. The list takes the
+    // remaining height via weight, so the bar never covers list
+    // content; the Scaffold padding in DetailScreen already
+    // insets this column above the navigation bar. imePadding
+    // lifts the bar above the soft keyboard when the reply field
+    // is focused: edge-to-edge does not resize the window, so
+    // without it the keyboard covers the field and Send button.
+    Surface(tonalElevation = 3.dp, shadowElevation = 3.dp, modifier = Modifier.imePadding().testTag("reply_bar")) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text("Optional general note", style = MaterialTheme.typography.labelSmall)
             Box(Modifier.fillMaxWidth()) {
                 OutlinedTextField(value = replyText, onValueChange = { replyText = it }, label = { Text("Reply") }, modifier = Modifier.fillMaxWidth().testTag("reply_field"))
@@ -426,8 +456,8 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
             Text("agent", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             Button(onClick = { if (canSendReply(replyText, pendingComments)) { vm.reply(item.id, replyText, pendingComments); replyText = ""; pendingComments = emptyList() } }, enabled = canSendReply(replyText, pendingComments), modifier = Modifier.testTag("send_reply_button")) { Text("Send reply") }
-            Spacer(Modifier.height(24.dp))
         }
+    }
     }
     SelectionToolbarMenu(annotateToolbar, overlayOrigin)
     val sheetQuote = editorQuote
@@ -551,6 +581,9 @@ private fun SelectionToolbarMenu(toolbar: AnnotateTextToolbar, overlayOrigin: Of
         }
     }
 }
+
+/** The folded History row's label: "History · N versions". */
+fun historyHeaderLabel(count: Int): String = "History · $count versions"
 
 /** agent note for one revision: a visually distinct card
  *  labeled as her reply, the note rendered in full. Long notes

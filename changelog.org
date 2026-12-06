@@ -12,6 +12,26 @@ scenario (selection-edge.sh) long-presses a word near the right
 edge in both fold postures and asserts the first and last
 toolbar actions are fully inside the display, with Select all
 and Copy still working from the clamped toolbar.
+* Agent Inbox: History folded by default, reply bar pinned to the bottom (v13)
+<2026-12-05 Sat>
+
+The item detail screen no longer grows linearly with an item's
+revision count. The History section renders as one folded row,
+"History · N versions", on every open; tapping the row expands
+the past revisions inline (each note above its body, newest
+first, as before) and tapping again folds them away. The reply
+input, its Agent voice button, and the Send reply button now
+live in a bar pinned to the bottom of the screen, visible
+without scrolling at any scroll position; the detail content
+scrolls in the space above it. The bar carries imePadding, so
+when the reply field is focused it rides above the soft
+keyboard instead of being covered by it (edge-to-edge does not
+resize the window). Control behavior is unchanged.
+Unit tests cover the folded row's label; the new e2e scenario
+(folded-history.sh) covers the pinned bar, the folded default,
+expand and re-fold, and reopening reset, in both fold postures,
+and reply-note.sh now expands the History row before checking
+the past revision.
 
 * Agent Inbox: Agent reply note shown with the updated item (v12)
 <2026-12-05 Sat>
