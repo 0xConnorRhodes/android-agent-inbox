@@ -9,7 +9,10 @@ first, as before) and tapping again folds them away. The reply
 input, its Agent voice button, and the Send reply button now
 live in a bar pinned to the bottom of the screen, visible
 without scrolling at any scroll position; the detail content
-scrolls in the space above it. Control behavior is unchanged.
+scrolls in the space above it. The bar carries imePadding, so
+when the reply field is focused it rides above the soft
+keyboard instead of being covered by it (edge-to-edge does not
+resize the window). Control behavior is unchanged.
 Unit tests cover the folded row's label; the new e2e scenario
 (folded-history.sh) covers the pinned bar, the folded default,
 expand and re-fold, and reopening reset, in both fold postures,
