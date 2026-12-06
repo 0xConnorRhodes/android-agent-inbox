@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
@@ -410,8 +411,11 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
     // always reachable without scrolling. The list takes the
     // remaining height via weight, so the bar never covers list
     // content; the Scaffold padding in DetailScreen already
-    // insets this column above the navigation bar.
-    Surface(tonalElevation = 3.dp, shadowElevation = 3.dp, modifier = Modifier.testTag("reply_bar")) {
+    // insets this column above the navigation bar. imePadding
+    // lifts the bar above the soft keyboard when the reply field
+    // is focused: edge-to-edge does not resize the window, so
+    // without it the keyboard covers the field and Send button.
+    Surface(tonalElevation = 3.dp, shadowElevation = 3.dp, modifier = Modifier.imePadding().testTag("reply_bar")) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text("Optional general note", style = MaterialTheme.typography.labelSmall)
             Box(Modifier.fillMaxWidth()) {
