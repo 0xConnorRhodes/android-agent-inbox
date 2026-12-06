@@ -1,3 +1,18 @@
+* Agent Inbox: selection toolbar stays on screen at the right edge
+<2026-12-05 Sat>
+
+The detail body's selection toolbar (Copy / Select all / Add
+comment) was placed with its left edge at the selection's left
+and never clamped to the screen, so selecting text that starts
+mid-line or further right pushed the last actions off the right
+edge, unreachable. The toolbar card now measures itself and
+clamps its placement into the overlay on every side; the
+placement math is a pure function with unit tests. The new e2e
+scenario (selection-edge.sh) long-presses a word near the right
+edge in both fold postures and asserts the first and last
+toolbar actions are fully inside the display, with Select all
+and Copy still working from the clamped toolbar.
+
 * Agent Inbox: Agent reply note shown with the updated item (v12)
 <2026-12-05 Sat>
 

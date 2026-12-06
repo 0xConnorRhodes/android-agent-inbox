@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -74,6 +73,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.contentDescription
@@ -468,7 +468,9 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
  *  2026-12-02). The stock Android text toolbar cannot grow custom
  *  actions, so this implementation keeps the menu state and
  *  [SelectionToolbarMenu] renders it as an overlay card anchored
- *  to the selection rect (which arrives in root coordinates). */
+ *  to the selection rect (which arrives in root coordinates) and
+ *  clamped into the overlay, so a selection near the right edge
+ *  cannot push the card's last actions off screen. */
 private class AnnotateTextToolbar : TextToolbar {
     class Menu(
         val rect: Rect,
@@ -502,17 +504,42 @@ private class AnnotateTextToolbar : TextToolbar {
     }
 }
 
+/** Where the selection toolbar card lands: the anchor (the
+ *  selection's left edge, above or below the selection), clamped
+ *  so the whole card stays inside the container. A card larger
+ *  than the container pins to the container's origin edge. Pure
+ *  math so the unit tests can pin the edge cases. */
+internal fun toolbarMenuPlacement(
+    anchorX: Int, anchorY: Int,
+    menuWidth: Int, menuHeight: Int,
+    containerWidth: Int, containerHeight: Int,
+): IntOffset {
+    val maxX = (containerWidth - menuWidth).coerceAtLeast(0)
+    val maxY = (containerHeight - menuHeight).coerceAtLeast(0)
+    return IntOffset(anchorX.coerceIn(0, maxX), anchorY.coerceIn(0, maxY))
+}
+
 @Composable
 private fun SelectionToolbarMenu(toolbar: AnnotateTextToolbar, overlayOrigin: Offset) {
     val menu = toolbar.menu ?: return
     val density = LocalDensity.current
     val gapPx = with(density) { 6.dp.roundToPx() }
     val estHeightPx = with(density) { 52.dp.roundToPx() }
-    val x = (menu.rect.left - overlayOrigin.x).toInt().coerceAtLeast(0)
+    val anchorX = (menu.rect.left - overlayOrigin.x).toInt()
     val above = (menu.rect.top - overlayOrigin.y).toInt() - estHeightPx - gapPx
-    val y = (if (above >= 0) above else (menu.rect.bottom - overlayOrigin.y).toInt() + gapPx).coerceAtLeast(0)
+    val anchorY = if (above >= 0) above else (menu.rect.bottom - overlayOrigin.y).toInt() + gapPx
     Card(
-        modifier = Modifier.offset { IntOffset(x, y) }.testTag("selection_toolbar"),
+        modifier = Modifier.layout { measurable, constraints ->
+            // The anchor is the selection's left edge, which sits
+            // near the right edge of the screen for a selection
+            // starting mid-line; placing the measured card there
+            // unclamped pushed its last actions off screen
+            // (Connor, 2026-12-05). Clamp the placement into the
+            // overlay so the whole card stays reachable.
+            val placeable = measurable.measure(constraints)
+            val spot = toolbarMenuPlacement(anchorX, anchorY, placeable.width, placeable.height, constraints.maxWidth, constraints.maxHeight)
+            layout(placeable.width, placeable.height) { placeable.placeRelative(spot.x, spot.y) }
+        }.testTag("selection_toolbar"),
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {

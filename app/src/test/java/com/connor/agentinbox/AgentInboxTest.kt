@@ -14,6 +14,8 @@ import com.connor.agentinbox.data.formatReplyPreview
 import com.connor.agentinbox.data.quotePreview
 import com.connor.agentinbox.data.replyPayload
 import com.connor.agentinbox.data.editPayload
+import androidx.compose.ui.unit.IntOffset
+import com.connor.agentinbox.ui.toolbarMenuPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,4 +59,11 @@ class AgentInboxTest {
     @Test fun pastRevisionsAreNewestFirst() { val item = InboxItem.parseDetail(notedDetail); val past = item.pastRevisions(); assertEquals(2, past.size); assertEquals("Middle version", past[0].body); assertEquals(null, past[0].note); assertEquals("First version", past[1].body); assertEquals("Filed the first pass.", past[1].note) }
     @Test fun itemWithoutNoteParsesAsToday() { val plain = InboxItem.parseDetail("""{"id":"item-31","kind":"Draft","title":"D","body":"Only text","status":"ready","replies":[]}"""); assertEquals(null, plain.note); assertEquals(null, plain.notePreview); assertEquals(null, plain.revisedAt); assertTrue(plain.history.isEmpty()); assertTrue(plain.pastRevisions().isEmpty()); assertEquals(null, plain.latestReply); val explicitNull = InboxItem.parseDetail("""{"id":"item-32","kind":"Draft","title":"D","body":"B","note":null,"revised_at":null,"revision_history":null,"status":"ready","replies":[]}"""); assertEquals(null, explicitNull.note); assertEquals(null, explicitNull.revisedAt); assertTrue(explicitNull.history.isEmpty()) }
     @Test fun notePreviewFlattensNewlines() { val item = InboxItem.parseDetail("""{"id":"item-33","kind":"Draft","title":"D","body":"B","note":"Line one\nLine two","status":"ready","replies":[]}"""); assertEquals("Line one Line two", item.notePreview) }
+    // Selection toolbar placement (2026-12-05): the card anchors at
+    // the selection's left edge and must clamp into the overlay, or
+    // a selection starting mid-line pushes Add comment off screen.
+    @Test fun toolbarPlacementKeepsAnchorWhenItFits() { assertEquals(IntOffset(100, 200), toolbarMenuPlacement(100, 200, 400, 60, 1080, 2400)) }
+    @Test fun toolbarPlacementClampsToRightEdge() { assertEquals(IntOffset(680, 200), toolbarMenuPlacement(950, 200, 400, 60, 1080, 2400)) }
+    @Test fun toolbarPlacementClampsNegativeAndBottom() { assertEquals(IntOffset(0, 2340), toolbarMenuPlacement(-5, 2390, 400, 60, 1080, 2400)) }
+    @Test fun toolbarPlacementPinsOversizedCardToOrigin() { assertEquals(IntOffset(0, 0), toolbarMenuPlacement(300, 300, 2000, 3000, 1080, 2400)) }
 }
