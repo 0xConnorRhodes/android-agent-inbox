@@ -1,4 +1,4 @@
-* Agent Inbox: selection toolbar stays on screen at the right edge
+* Agent Inbox: selection toolbar stays on screen at the right edge (v14)
 <2026-12-05 Sat>
 
 The detail body's selection toolbar (Copy / Select all / Add
