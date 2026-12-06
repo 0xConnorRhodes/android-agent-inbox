@@ -24,8 +24,10 @@ PKG="${E2E_PKG:?}"
 RUN_ID=$(date +%s)
 
 # A failure mid-leg must not leak the wm overrides into the next
-# scenario on this emulator.
-trap _e2e_posture_reset EXIT
+# scenario on this emulator. env.sh already owns an EXIT trap
+# (ai_kill_backend); a bare second trap would replace it and leak
+# the backend port instead, so chain both.
+trap '_e2e_posture_reset; ai_kill_backend' EXIT
 
 fail() { echo "e2e: FAIL - $*" >&2; exit 1; }
 
