@@ -87,7 +87,14 @@ select_word_at_right_edge() {
 }
 
 check_toolbar_on_screen() { # posture-label
-    select_word_at_right_edge || fail "right-edge long-press never showed the selection toolbar ($1)"
+    if ! select_word_at_right_edge; then
+        # Diagnostics for the failure report: what is on screen,
+        # and are any toolbar actions in the tree at all?
+        e2e_screenshot "00-selection-scan-failed-$1" || true
+        echo "e2e: dump actions at scan failure ($1):" >&2
+        e2e_dump 2>/dev/null | grep -o 'text="[^"]*"' | sort | uniq -c | grep -E "Copy|Select all|Add comment" >&2 || echo "e2e: no toolbar actions in dump" >&2
+        fail "right-edge long-press never showed the selection toolbar ($1)"
+    fi
     e2e_wait_text "Select all" 10
     e2e_assert_fully_visible "Copy" || fail "Copy not fully visible in the selection toolbar ($1)"
     e2e_assert_fully_visible "Add comment" || fail "Add comment not fully visible in the selection toolbar ($1)"
