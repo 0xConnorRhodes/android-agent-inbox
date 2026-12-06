@@ -1,4 +1,4 @@
-* Agent Inbox: History folded by default, reply bar pinned to the bottom
+* Agent Inbox: History folded by default, reply bar pinned to the bottom (v13)
 <2026-12-05 Sat>
 
 The item detail screen no longer grows linearly with an item's
