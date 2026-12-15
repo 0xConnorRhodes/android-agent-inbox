@@ -1,8 +1,8 @@
 # Agent Inbox (Android)
 
-Review inbox client for finished agent work: drafted messages,
-documents, and research results an agent files to an inbox server,
-which a person then reads, replies to, edits, and marks actioned.
+Agent Inbox Android client: review finished agent work (drafts,
+documents, research) filed to your inbox server, with replies,
+anchored comments, voice replies, and UnifiedPush notifications.
 Tracking only: the app never executes the work itself.
 
 The inbox list groups items by status (Ready / Replied / Actioned /
