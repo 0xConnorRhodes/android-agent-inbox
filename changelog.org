@@ -1,4 +1,4 @@
-* Agent Inbox: public repo split, on-device settings replace the baked keys
+* Agent Inbox: public repo split, on-device settings replace the baked keys (v27)
 <2026-12-15 Mon>
 
 The app leaves the monorepo as a public-only single repo with its
