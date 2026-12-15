@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
                 if (!view.isInEditMode) SideEffect { val w = view.findActivity()?.window ?: return@SideEffect; val c = WindowCompat.getInsetsController(w, view); c.isAppearanceLightStatusBars = !dark; c.isAppearanceLightNavigationBars = !dark }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val vm: InboxViewModel = viewModel()
-                    InboxScreen(vm = vm, list = vm.list.collectAsStateWithLifecycle().value, detail = vm.detail.collectAsStateWithLifecycle().value, openItemId = openItemId)
+                    InboxScreen(vm = vm, list = vm.list.collectAsStateWithLifecycle().value, detail = vm.detail.collectAsStateWithLifecycle().value, openItemId = openItemId, settings = vm.settings.collectAsStateWithLifecycle().value)
                 }
             }
         }

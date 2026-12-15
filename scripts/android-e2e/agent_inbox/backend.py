@@ -25,11 +25,13 @@ replies else ready, archive only matters from actioned in the app
 flow (the store accepts it from any non-archived status).
 
 Auth mirrors the real contract: /agent/agent-inbox/* requires
-x-api-key == the seeded key (the real the configured apiKey the app bakes
-in, so a passing run proves the app sends it); the dictation route
-requires x-dictation-token == the seeded the configured dictationToken and
+x-api-key == the seeded synthetic key (the app is configured with
+the same value on device, so a passing run proves the app sends the
+configured key); the dictation route
+requires x-dictation-token == the seeded synthetic token and
 returns a fixed transcript. Binds 127.0.0.1:8791; the emulator reaches
-it as 10.0.2.2:8791 (the URL the e2e build bakes in).
+it as 10.0.2.2:8791 (the base URL AI_CONFIG writes into the app's
+settings).
 """
 import json
 import sys

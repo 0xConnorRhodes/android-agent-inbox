@@ -2,10 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <receiver
-            android:name=".push.PushTestReceiver"
+            android:name="com.connor.agentinbox.push.PushTestReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.connor.agentinbox.PUSH_TEST" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="com.connor.agentinbox.data.SettingsTestReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.connor.agentinbox.SETTINGS_TEST" />
             </intent-filter>
         </receiver>
     </application>

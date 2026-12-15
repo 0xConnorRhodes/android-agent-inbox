@@ -234,3 +234,19 @@ kinds, replies as {text, timestamp}, archive-actioned returning
 {archived: n}. UnifiedPush receiver registered the common way
 for filing notifications; system dark and light theme; raw error
 text in the UI on failure.
+* Agent Inbox: public repo split, on-device settings replace the baked keys
+<2026-12-15 Mon>
+
+The app leaves the monorepo as a public-only single repo with its
+history. The build no longer bakes any server configuration: the
+inbox API base URL + key and the dictation endpoint + token are
+entered in the new Settings screen and stored on device (secrets
+Keystore-encrypted at rest), replacing the build-time BuildConfig
+fields. The inbox list stays hidden until the API settings are set,
+and the voice reply button until the dictation settings are; push
+registration is deferred until configured (the saved endpoint ships
+on a later app open). The Settings test covers the save/encrypt/
+read path, and the e2e harness is fully self-contained now: the API
+double runs on synthetic seeded keys, and each scenario writes the
+same values into the app's settings via the debug-only
+SettingsTestReceiver instead of relying on build-time keys.

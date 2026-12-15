@@ -14,10 +14,13 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = InboxApp.get(app).repo
     val list: StateFlow<ListUiState> = repo.list
     val detail: StateFlow<DetailUiState?> = repo.detail
+    val settings = repo.settings.settings
     val errors: SharedFlow<String> = repo.errors
     val messages: SharedFlow<String> = repo.messages
     fun refresh(q: String = "") = repo.refresh(q)
     fun search(q: String) = repo.refresh(q)
+    fun saveSettings(baseUrl: String, apiKey: String, dictationUrl: String, dictationToken: String) =
+        repo.settings.save(settings.value, baseUrl, apiKey, dictationUrl, dictationToken)
     fun open(id: String) = repo.openItem(id)
     fun clearDetail() = repo.clearDetail()
     fun reply(id: String, text: String, comments: List<DraftComment> = emptyList()) = repo.reply(id, text, comments)

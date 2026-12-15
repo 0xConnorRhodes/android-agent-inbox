@@ -17,6 +17,7 @@ import java.io.File
 
 sealed interface ListUiState {
     data object Loading : ListUiState
+    data object NotConfigured : ListUiState
     data class Ready(val sections: InboxSections) : ListUiState
     data class Failed(val message: String) : ListUiState
 }
@@ -27,8 +28,9 @@ sealed interface DetailUiState {
     data class Failed(val message: String) : DetailUiState
 }
 
-class InboxRepository(context: Context, private val api: InboxApi = InboxApi()) {
+class InboxRepository(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val settings = SettingsStore(context)
     private val mutex = Mutex()
     private val cacheFile = File(File(context.filesDir, "cache").apply { mkdirs() }, "items.json")
     private val _list = MutableStateFlow<ListUiState>(ListUiState.Loading)
@@ -51,12 +53,23 @@ class InboxRepository(context: Context, private val api: InboxApi = InboxApi()) 
         }
     }
 
+    /** The api built from the current on-device settings; throws
+     *  [NotConfiguredException] while the user has not filled in the
+     *  server settings yet. */
+    private fun api(): InboxApi = settings.settings.value.let { s ->
+        if (!s.configured) throw NotConfiguredException()
+        InboxApi(key = s.apiKey, baseUrl = s.baseUrl, dictationToken = s.dictationToken, dictationUrl = s.dictationUrl)
+    }
+
+    class NotConfiguredException : Exception("not configured")
+
     fun refresh(q: String = currentQuery) {
         currentQuery = q
+        if (!settings.settings.value.configured) { _list.value = ListUiState.NotConfigured; return }
         scope.launch {
             mutex.withLock {
                 try {
-                    val items = api.list(q = q.ifBlank { null })
+                    val items = api().list(q = q.ifBlank { null })
                     allItems = items
                     if (q.isBlank()) { try { cacheFile.writeText(org.json.JSONArray().apply { }.toString()) } catch (_: Exception) { }; persistRaw(items) }
                     _list.value = ListUiState.Ready(InboxSections.group(items))
@@ -81,45 +94,50 @@ class InboxRepository(context: Context, private val api: InboxApi = InboxApi()) 
     fun openItem(id: String) {
         _detail.value = DetailUiState.Loading
         scope.launch {
-            try { _detail.value = DetailUiState.Ready(api.get(id)) } catch (e: Exception) { val raw = e.message ?: e.toString(); _detail.value = DetailUiState.Failed(raw); _errors.tryEmit(raw) }
+            try { _detail.value = DetailUiState.Ready(api().get(id)) } catch (e: Exception) { val raw = e.message ?: e.toString(); _detail.value = DetailUiState.Failed(raw); _errors.tryEmit(raw) }
         }
     }
     fun clearDetail() { _detail.value = null }
 
     fun reply(id: String, text: String, comments: List<DraftComment> = emptyList()) {
         scope.launch {
-            try { api.reply(id, text, comments); _messages.tryEmit("Reply sent"); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
+            try { api().reply(id, text, comments); _messages.tryEmit("Reply sent"); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
         }
     }
     fun editBody(id: String, body: String, onSuccess: () -> Unit = {}) {
         scope.launch {
-            try { api.edit(id, body); _messages.tryEmit("Text edited"); onSuccess(); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
+            try { api().edit(id, body); _messages.tryEmit("Text edited"); onSuccess(); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
         }
     }
     fun action(id: String, action: String) {
         scope.launch {
-            try { api.action(id, action); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
+            try { api().action(id, action); openItem(id); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
         }
     }
     fun archive(id: String) {
         scope.launch {
-            try { api.action(id, "archive"); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
+            try { api().action(id, "archive"); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
         }
     }
     fun archiveAllActioned() {
         scope.launch {
-            try { api.archiveAllActioned(); _messages.tryEmit("Archived all actioned"); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
+            try { api().archiveAllActioned(); _messages.tryEmit("Archived all actioned"); refresh() } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
         }
     }
     fun registerPush(deviceId: String, endpoint: String) {
-        scope.launch { try { api.registerPush(deviceId, endpoint) } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) } }
+        // Skipped silently while unconfigured: the endpoint stays saved
+        // in prefs and ships on a later app open once settings exist.
+        if (!settings.settings.value.configured) return
+        scope.launch { try { api().registerPush(deviceId, endpoint) } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) } }
     }
     fun unregisterPush(deviceId: String) {
-        scope.launch { try { api.unregisterPush(deviceId) } catch (_: Exception) { } }
+        if (!settings.settings.value.configured) return
+        scope.launch { try { api().unregisterPush(deviceId) } catch (_: Exception) { } }
     }
     fun transcribe(file: File, onText: (String) -> Unit) {
+        if (!settings.settings.value.dictationConfigured) { _errors.tryEmit("Voice reply needs the dictation settings"); return }
         scope.launch {
-            try { val text = api.transcribe(file); if (text.isBlank()) _errors.tryEmit("Transcription returned empty text") else onText(text) } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
+            try { val text = api().transcribe(file); if (text.isBlank()) _errors.tryEmit("Transcription returned empty text") else onText(text) } catch (e: Exception) { _errors.tryEmit(e.message ?: e.toString()) }
         }
     }
 

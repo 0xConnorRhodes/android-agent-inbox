@@ -7,16 +7,12 @@ plugins {
 }
 
 // Version is read from version.properties (gitignored, bumped by
-// the release tooling). See the android-build-files skill.
+// the release tooling) so release bumps don't dirty the tracked
+// build.gradle.kts.
 val versionProps = Properties().apply {
     val f = rootProject.file("version.properties")
     if (f.isFile) f.inputStream().use { load(it) }
 }
-
-apply(from = rootProject.file("../service-secrets.gradle"))
-
-fun serviceSecret(property: String, extract: String): String =
-    (extra["serviceSecretLiteral"] as groovy.lang.Closure<*>).call(property, extract) as String
 
 android {
     namespace = "com.connor.agentinbox"
@@ -31,47 +27,23 @@ android {
         versionName = versionProps.getProperty("versionName") ?: "1.0"
         vectorDrawables { useSupportLibrary = true }
 
-        // Agent Inbox API (inbox.example.com, served by its
-        // backend session): GET/POST /agent/agent-inbox/*. Auth follows
-        // the sibling apps: a configured API key sent on every
-        // request. This app sends it as x-api-key (the FastAPI master-key
-        // convention, service/apiKey, the same key the Notes app bakes)
-        // and as x-agent-inbox-token, so a backend that gates on a
-        // scoped header name reads the same value. See README.
-        buildConfigField(
-            "String", "AGENT_INBOX_KEY",
-            serviceSecret("apiServerKey", """["service"]["apiKey"]""")
-        )
-        // The backend gates /agent/agent-inbox/* on the extra
-        // auth header allowlist (x-extra-auth-header, the configured extraToken); the app
-        // sends it alongside x-api-key so either gate accepts it.
-        buildConfigField(
-            "String", "EXTRA_AUTH_TOKEN",
-            serviceSecret("extraToken", """["service"]["extraToken"]""")
-        )
-        // Shared Groq dictation token (the configured dictationToken), the
-        // the dictation app pattern: POST /agent/dictation/transcribe with
-        // x-dictation-token transcribes the Agent voice reply clip.
-        buildConfigField(
-            "String", "DICTATION_TOKEN",
-            serviceSecret("dictationToken", """["service"]["dictationToken"]""")
-        )
-        // E2E builds (scripts/bin/android-e2e passes -Papp.e2e=true)
-        // point both backends at the scenario test double on the host
-        // loopback alias, so write tests never touch the real inbox and
-        // transcription is stubbed. Cleartext to 10.0.2.2 only.
+        // Nothing personal is baked into the build: the server base
+        // URL and API key, and the dictation endpoint and token, are
+        // user-entered in Settings and stored on device (secrets
+        // Keystore-encrypted at rest). A fresh install is
+        // unconfigured until then; see README.
+        // E2E builds (-Papp.e2e=true, set by the e2e runner) carry
+        // BuildConfig.E2E for the debug-only test hooks; the backend
+        // URLs still come from Settings, configured by the scenario
+        // setup to the local test double on 10.0.2.2:8791. Cleartext
+        // to 10.0.2.2 only (network_security_config.xml).
         val e2e = providers.gradleProperty("app.e2e").orNull == "true"
         buildConfigField("boolean", "E2E", "$e2e")
-        buildConfigField(
-            "String", "AGENT_INBOX_BASE_URL",
-            if (e2e) "\"http://10.0.2.2:8791/agent/agent-inbox/\""
-            else "\"https://inbox.example.com/agent/agent-inbox/\""
-        )
-        buildConfigField(
-            "String", "DICTATION_URL",
-            if (e2e) "\"http://10.0.2.2:8791/agent/dictation/transcribe\""
-            else "\"https://inbox.example.com/agent/dictation/transcribe\""
-        )
+        // Content hash of the app source, passed by the release
+        // tooling as -Papp.sourceHash. Baked into the APK so the
+        // release script can verify the built APK matches the source
+        // it was invoked against. Defaults to "dev" for normal local
+        // builds.
         buildConfigField(
             "String", "SOURCE_HASH",
             "\"SRCHASH:" + providers.gradleProperty("app.sourceHash").getOrElse("dev") + "\""

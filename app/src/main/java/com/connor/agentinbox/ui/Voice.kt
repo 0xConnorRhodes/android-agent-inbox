@@ -20,13 +20,12 @@ import java.io.File
  *    empty or missing file is deleted and reported as null, and the
  *    caller sends nothing.
  *
- *  On stop the caller uploads the clip to the shared Groq
- *  transcription pipeline behind the Assistant Proxy the dictation route
- *  flow (its HTTP transcribe endpoint, POST
- *  /agent/dictation/transcribe, returns the text that the dictation route
- *  itself delivers onward) and submits the transcript directly as
- *  the item's reply; it never lands in the reply text box.
- *  cancel() discards the audio: nothing is uploaded, nothing sent. */
+ *  On stop the caller uploads the clip to the configured dictation
+ *  endpoint (POST /agent/dictation/transcribe with the configured
+ *  token returns the transcript text) and submits the transcript
+ *  directly as the item's reply; it never lands in the reply text
+ *  box. cancel() discards the audio: nothing is uploaded, nothing
+ *  sent. */
 class VoiceRecorder(private val context: Context) {
     private var recorder: MediaRecorder? = null
     private var file: File? = null

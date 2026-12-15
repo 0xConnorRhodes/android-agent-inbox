@@ -1,24 +1,35 @@
 #!/usr/bin/env bash
 # Shared setup for agent_inbox e2e scenarios: starts the local API
-# double (backend.py, in-memory, never touches the production inbox)
-# and seeds it via /__seed.
+# double (backend.py, in-memory, never touches any real inbox), seeds
+# it via /__seed, and configures the app's on-device settings to the
+# double via the debug-only SettingsTestReceiver.
 #
-# The double requires the REAL configured keys the app bakes in at build
-# time (service/apiKey for the inbox routes, service/dictationToken for
-# the stubbed transcription route), so a passing scenario proves the
-# app sends the correct keys. Scenarios run sequentially; the port
-# is fixed because the e2e build bakes http://10.0.2.2:8791 in.
+# The double requires the seeded synthetic keys for the inbox routes
+# (AI_KEY) and the dictation route (AI_DKEY), and the app is
+# configured with the same values on device, so a passing scenario
+# proves the app sends the key the user entered in Settings.
+# Scenarios run sequentially; the port is fixed and the base URL is
+# set by AI_CONFIG to http://10.0.2.2:8791 (the emulator's host
+# loopback alias).
 #
 # Helpers: AI_SEED '<json>'  (items seed; keys are added here)
+#          AI_CONFIG         (writes the app's server settings on device)
 #          AI_STATE          (dumps current items)
 #          AI_ITEM <id>      (one item as json, "" when absent)
-#          AI_LAUNCH         (cold launch, waits for the list)
+#          AI_LAUNCH         (configure + cold launch, waits for the list)
 set -euo pipefail
 
 AI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AI_PORT=8791
 AI_BASE="http://127.0.0.1:${AI_PORT}"
 AI_LOG="$E2E_OUT/backend.log"
+# Synthetic keys: nothing real is used anywhere in the harness. The
+# app is configured with these exact values on device (AI_CONFIG) and
+# the double refuses requests that do not carry them.
+AI_KEY="e2e-inbox-key-4f9d2c7a1b8e"
+AI_DKEY="e2e-dictation-key-9a3f77c2d5b0"
+AI_BASE_URL="http://10.0.2.2:${AI_PORT}/agent/agent-inbox/"
+AI_DICTATION_URL="http://10.0.2.2:${AI_PORT}/agent/dictation/transcribe"
 
 ai_start_backend() {
     if curl -s --max-time 1 "$AI_BASE/__health" | grep -q ok; then
@@ -44,12 +55,8 @@ ai_kill_backend() {
 trap ai_kill_backend EXIT
 
 AI_SEED() {
-    local key dkey payload
-    key=$(secret read --extract '["service"]["apiKey"]' \
-        "$AI_DIR/../../../service-secrets.yaml" | tr -d '\n')
-    dkey=$(secret read --extract '["service"]["dictationToken"]' \
-        "$AI_DIR/../../../service-secrets.yaml" | tr -d '\n')
-    payload=$(python3 - "$key" "$dkey" "$1" <<'PY'
+    local payload
+    payload=$(python3 - "$AI_KEY" "$AI_DKEY" "$1" <<'PY'
 import json, sys
 seed = json.loads(sys.argv[3])
 seed["key"] = sys.argv[1]
@@ -82,6 +89,15 @@ AI_STATUS() { # <id> -> status string
 import json, sys
 print(json.load(sys.stdin)['status'])
 "
+}
+
+AI_CONFIG() { # write the app's server settings on device (the same
+              # values the double enforces), via the debug receiver
+    adb_e shell am broadcast -a com.connor.agentinbox.SETTINGS_TEST \
+        --es base_url "$AI_BASE_URL" \
+        --es api_key "$AI_KEY" \
+        --es dictation_url "$AI_DICTATION_URL" \
+        --es dictation_token "$AI_DKEY" >/dev/null
 }
 
 ai_seed_items() { # the standard fixture set, ids suffixed with $1 (run id)
@@ -126,6 +142,13 @@ PY
 }
 
 AI_LAUNCH() {
+    # Settings first, then cold launch: a force-stop before the
+    # broadcast makes sure the app re-reads the store on next start
+    # (it also reads per process, but the receiver runs in a fresh
+    # process while a previously-launched activity may still hold the
+    # old state).
+    adb_e shell am force-stop "$PKG"
+    AI_CONFIG
     e2e_launch "$PKG/.MainActivity"
     e2e_wait_text "Agent Inbox" 20
 }

@@ -1,7 +1,6 @@
 package com.connor.agentinbox.data
 
 import android.net.Uri
-import com.connor.agentinbox.BuildConfig
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -22,10 +21,10 @@ class ApiException(val code: Int, val body: String) : Exception(rawText(code, bo
 }
 
 class InboxApi(
-    private val key: String = BuildConfig.AGENT_INBOX_KEY,
-    private val baseUrl: String = BuildConfig.AGENT_INBOX_BASE_URL,
-    private val dictationToken: String = BuildConfig.DICTATION_TOKEN,
-    private val dictationUrl: String = BuildConfig.DICTATION_URL,
+    private val key: String,
+    private val baseUrl: String,
+    private val dictationToken: String,
+    private val dictationUrl: String,
 ) {
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -54,10 +53,10 @@ class InboxApi(
         client.newCall(req).execute().use { resp -> val text = resp.body?.string().orEmpty(); if (!resp.isSuccessful) throw ApiException(resp.code, text); return JSONObject(text).optString("text", "") }
     }
     private fun call(path: String, body: JSONObject? = null): String {
-        // Real API auth (agent_inbox_api.agent_inbox_auth): any one of
-        // x-api-key (master serverKey, this app's key), x-agent-inbox-token,
-        // or x-extra-auth-header unlocks every route.
-        val req = Request.Builder().url(baseUrl + path).header("x-api-key", key).header("x-agent-inbox-token", key).header("x-extra-auth-header", BuildConfig.EXTRA_AUTH_TOKEN).apply { if (body != null) post(body.toString().toRequestBody(jsonType)) else get() }.build()
+        // Server auth: any one of x-api-key, x-agent-inbox-token, or
+        // the extra auth header unlocks every route. The app sends the
+        // one configured key under the two primary header names.
+        val req = Request.Builder().url(baseUrl + path).header("x-api-key", key).header("x-agent-inbox-token", key).apply { if (body != null) post(body.toString().toRequestBody(jsonType)) else get() }.build()
         // GETs retry once on a transient connect failure: a stale pooled
         // connection to a keep-alive server can surface as 'Failed to
         // connect' on the first reuse (seen in e2e against the local

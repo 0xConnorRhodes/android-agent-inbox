@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -106,6 +107,7 @@ import com.connor.agentinbox.data.COMMENT_CHIPS
 import com.connor.agentinbox.data.DetailUiState
 import com.connor.agentinbox.data.DraftComment
 import com.connor.agentinbox.data.InboxItem
+import com.connor.agentinbox.data.InboxSettings
 import com.connor.agentinbox.data.appendChip
 import com.connor.agentinbox.data.canSendReply
 import com.connor.agentinbox.data.formatReplyPreview
@@ -121,26 +123,40 @@ import kotlinx.coroutines.flow.SharedFlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InboxScreen(vm: InboxViewModel, list: ListUiState, detail: DetailUiState?, openItemId: String?) {
+fun InboxScreen(vm: InboxViewModel, list: ListUiState, detail: DetailUiState?, openItemId: String?, settings: InboxSettings) {
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm) { vm.errors.collect { snack.showSnackbar(it) } }
     LaunchedEffect(vm) { vm.messages.collect { snack.showSnackbar(it) } }
     LaunchedEffect(openItemId) { if (openItemId != null) vm.open(openItemId) }
+    var showSettings by remember { mutableStateOf(false) }
+    if (showSettings) {
+        androidx.activity.compose.BackHandler { showSettings = false }
+        SettingsScreen(current = settings, onSave = { baseUrl, apiKey, dictationUrl, dictationToken -> vm.saveSettings(baseUrl, apiKey, dictationUrl, dictationToken) }, onBack = { showSettings = false })
+        return
+    }
     if (detail != null) {
         // System Back returns to the list, not out of the app: the
         // detail is Compose state, not a separate activity.
         androidx.activity.compose.BackHandler { vm.clearDetail() }
-        DetailScreen(vm = vm, detail = detail, snack = snack, onBack = { vm.clearDetail() })
+        DetailScreen(vm = vm, detail = detail, snack = snack, onBack = { vm.clearDetail() }, voiceEnabled = settings.dictationConfigured)
         return
     }
     var query by remember { mutableStateOf("") }
     Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = {
-        TopAppBar(title = { Text("Agent Inbox") }, actions = { IconButton(onClick = { vm.refresh(query) }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh") } })
+        TopAppBar(title = { Text("Agent Inbox") }, actions = {
+            IconButton(onClick = { vm.refresh(query) }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh") }
+            IconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
+        })
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp)) {
             OutlinedTextField(value = query, onValueChange = { query = it; vm.search(it) }, label = { Text("Search") }, leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("search_field"))
             when (val s = list) {
                 is ListUiState.Loading -> Text("Loading", Modifier.padding(16.dp))
+                is ListUiState.NotConfigured -> Column(Modifier.padding(16.dp)) {
+                    Text("No server configured yet. Set the inbox API base URL and its key in Settings, and the inbox list appears here.", Modifier.testTag("not_configured"))
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { showSettings = true }, modifier = Modifier.testTag("open_settings")) { Text("Open Settings") }
+                }
                 is ListUiState.Failed -> Column(Modifier.padding(16.dp)) { Text(s.message); Button(onClick = { vm.refresh(query) }) { Text("Retry") } }
                 is ListUiState.Ready -> SectionsList(s.sections, onOpen = { vm.open(it) }, onArchive = { vm.archive(it) }, onArchiveAll = { vm.archiveAllActioned() })
             }
@@ -214,13 +230,13 @@ private fun SwipeArchiveRow(item: InboxItem, onOpen: (String) -> Unit, onArchive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DetailScreen(vm: InboxViewModel, detail: DetailUiState, snack: SnackbarHostState, onBack: () -> Unit) {
+private fun DetailScreen(vm: InboxViewModel, detail: DetailUiState, snack: SnackbarHostState, onBack: () -> Unit, voiceEnabled: Boolean) {
     Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = { TopAppBar(title = { Text("Agent Inbox item") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }) }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
             when (val d = detail) {
                 is DetailUiState.Loading -> Text("Loading", Modifier.padding(16.dp))
                 is DetailUiState.Failed -> Text(d.message, Modifier.padding(16.dp))
-                is DetailUiState.Ready -> DetailContent(vm, d.item, snack)
+                is DetailUiState.Ready -> DetailContent(vm, d.item, snack, voiceEnabled)
             }
         }
     }
@@ -228,7 +244,7 @@ private fun DetailScreen(vm: InboxViewModel, detail: DetailUiState, snack: Snack
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHostState) {
+private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHostState, voiceEnabled: Boolean) {
     val context = LocalContext.current
     var replyText by remember(item.id) { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
@@ -422,16 +438,16 @@ private fun DetailContent(vm: InboxViewModel, item: InboxItem, snack: SnackbarHo
                 OutlinedTextField(value = replyText, onValueChange = { replyText = it }, label = { Text("Reply") }, modifier = Modifier.fillMaxWidth().testTag("reply_field"))
                 // Agent voice button (Connor's settled behaviour,
                 // 2026-12-01): RED while recording. Tap starts, tap
-                // again stops and sends: the clip goes to the shared
-                // Groq transcription pipeline behind the Assistant
-                // Proxy the dictation route flow (the pipeline's transcribe
-                // endpoint, POST /agent/dictation/transcribe, returns
-                // the text the dictation route itself delivers onward), and
-                // the transcript is submitted directly as the reply,
-                // moving the item to Replied. It never lands in the
-                // reply text box. Long press while recording CANCELS:
-                // the audio is discarded and nothing is sent.
-                Box(
+                // again stops and sends: the clip goes to the
+                // configured dictation endpoint (POST /agent/dictation/
+                // transcribe with the configured token returns the
+                // transcript text), and the transcript is submitted
+                // directly as the reply, moving the item to Replied.
+                // It never lands in the reply text box. Long press
+                // while recording CANCELS: the audio is discarded and
+                // nothing is sent. The button appears only when the
+                // dictation settings are filled in (Settings).
+                if (voiceEnabled) Box(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(48.dp)
                         .clip(CircleShape)
                         .background(if (recording) Color(0xFFC62828) else MaterialTheme.colorScheme.surfaceVariant)
