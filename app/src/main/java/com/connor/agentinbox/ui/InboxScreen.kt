@@ -130,8 +130,8 @@ fun InboxScreen(vm: InboxViewModel, list: ListUiState, detail: DetailUiState?, o
     LaunchedEffect(openItemId) { if (openItemId != null) vm.open(openItemId) }
     var showSettings by remember { mutableStateOf(false) }
     if (showSettings) {
-        androidx.activity.compose.BackHandler { showSettings = false }
-        SettingsScreen(current = settings, onSave = { baseUrl, apiKey, dictationUrl, dictationToken -> vm.saveSettings(baseUrl, apiKey, dictationUrl, dictationToken) }, onBack = { showSettings = false })
+        androidx.activity.compose.BackHandler { showSettings = false; vm.refresh() }
+        SettingsScreen(current = settings, onSave = { baseUrl, apiKey, dictationUrl, dictationToken -> vm.saveSettings(baseUrl, apiKey, dictationUrl, dictationToken) }, onBack = { showSettings = false; vm.refresh() })
         return
     }
     if (detail != null) {

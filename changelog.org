@@ -15,6 +15,11 @@ double runs on synthetic seeded keys, and each scenario writes the
 same values into the app's settings via the debug-only
 SettingsTestReceiver instead of relying on build-time keys.
 
+Returning from Settings now refreshes the list immediately, so a
+first-time configuration shows the inbox without a manual
+refresh (the save previously left the unconfigured card up
+until the next app open).
+
 * Agent Inbox: selection toolbar stays on screen at the right edge (v14)
 <2026-12-05 Sat>
 
