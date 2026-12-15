@@ -12,6 +12,23 @@
 PKG="${E2E_PKG:?}"
 RUN_ID=$(date +%s)
 
+hide_keyboard() {
+    # Same helper as comments.sh/annotate.sh: poll for the IME, then
+    # BACK; a no-op when no IME is shown.
+    local i out
+    for i in 1 2 3 4 5 6; do
+        out=$(adb_e shell dumpsys input_method 2>/dev/null | tr -d '\r' || true)
+        case "$out" in
+            *mInputShown=true*)
+                adb_e shell input keyevent 4
+                sleep 1
+                return 0
+                ;;
+        esac
+        sleep 0.5
+    done
+}
+
 fail() { echo "e2e: FAIL - $*" >&2; exit 1; }
 
 ai_start_backend
@@ -66,10 +83,10 @@ fi
 echo "e2e: clipboard verified, body token pasted into the reply field"
 adb_e shell input keycombination CTRL_LEFT A >/dev/null 2>&1 || true
 adb_e shell input keyevent DEL >/dev/null 2>&1 || true
-# First back dismisses the soft keyboard raised by the reply field;
-# the second leaves the detail screen for the list.
-adb_e shell input keyevent 4
-sleep 1
+# Back once from the detail (dismissing the soft keyboard first when
+# it is up: a blind second back exits the app on AVDs where the tap
+# never raised the IME).
+hide_keyboard
 adb_e shell input keyevent 4
 e2e_wait_text "Ready (2)" 15
 

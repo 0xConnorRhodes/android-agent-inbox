@@ -93,7 +93,12 @@ print(json.load(sys.stdin)['status'])
 
 AI_CONFIG() { # write the app's server settings on device (the same
               # values the double enforces), via the debug receiver
-    adb_e shell am broadcast -a com.connor.agentinbox.SETTINGS_TEST \
+    # Explicit component: the action-filter broadcast is not delivered
+    # to a stopped package here even with --include-stopped-packages,
+    # and AI_LAUNCH force-stops the app before this broadcast.
+    adb_e shell am broadcast \
+        -n com.connor.agentinbox/.data.SettingsTestReceiver \
+        -a com.connor.agentinbox.SETTINGS_TEST \
         --es base_url "$AI_BASE_URL" \
         --es api_key "$AI_KEY" \
         --es dictation_url "$AI_DICTATION_URL" \

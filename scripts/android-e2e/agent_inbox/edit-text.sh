@@ -63,14 +63,28 @@ fi
 echo "e2e: detail offers Edit text, no original toggle before an edit"
 
 # --- edit the body and save --------------------------------------------
-e2e_tap_text "Edit text"
-e2e_wait_text "Save edit" 15
+# Verify-and-retry the Edit-text tap: a tap that lands while the
+# detail is still settling is swallowed, and the editor never opens.
+opened=0
+for i in 1 2 3; do
+    e2e_tap_text "Edit text"
+    sleep 1.5
+    if e2e_text_on_screen "Draft text"; then opened=1; break; fi
+done
+[ "$opened" = "1" ] || fail "editor never opened from the Edit text tap"
+# The editor field opens focused, so the IME can cover the Save/Cancel
+# row (a fresh AVD shows it; pooled AVDs often do not), and with a
+# long draft the row can sit below the fold either way. Dismiss the
+# IME when present, then scroll the row into view.
+hide_keyboard
+e2e_scroll_to_text "Save edit" || fail "Save edit not reachable by scrolling"
 e2e_assert_text "Cancel"
 # The editor is prefilled with the full raw body (markdown source,
 # which the rendered body never shows verbatim).
 e2e_assert_text "# Draft for Dana"
 replace_editor_body "# Draft for Dana" "EditedBodyToken$RUN_ID"
 hide_keyboard
+e2e_scroll_to_text "Save edit" || fail "Save edit not reachable by scrolling"
 e2e_tap_text "Save edit"
 e2e_wait_text "EditedBodyToken$RUN_ID" 15
 e2e_wait_text "Show original" 15

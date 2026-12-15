@@ -181,7 +181,13 @@ echo "e2e: pending comment deleted, preview gone"
 add_comment_with_text "FinalComment$RUN_ID"
 e2e_scroll_to_text "Reply" || fail "Reply field not reachable by scrolling"
 type_reply_verified "General$RUN_ID" || fail "general reply text never landed in the Reply field"
-sleep 1 # no BACK here: BACK at this step reached the activity and popped to the list in runs 5 and 8; scroll-up works with the keyboard open
+# Dismiss the IME when it is up (it covers the viewport bottom on
+# fresh AVDs, so the preview item below the pending comments is not
+# composed and scrolling up cannot reach it). hide_keyboard only
+# sends BACK when the IME is shown, so it never pops to the list —
+# the blind BACK that did pop is why this step avoids BACK outright.
+hide_keyboard
+sleep 1
 sleep 1
 if ! e2e_scroll_up_to_text "Message to agent"; then
     echo "e2e: visible texts at preview-scroll failure:" >&2
