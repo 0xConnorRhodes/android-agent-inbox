@@ -67,6 +67,6 @@ scripts/bin/run-checks                               # the push gate (full check
 
 Version lives in gitignored version.properties (read at configure
 time); releases bump it through the estate's release tooling, which
-also commits the changelog.org entry.
+also commits the CHANGELOG.org entry.
 
-Changelog: changelog.org, newest first, one entry per shipped change.
+Changelog: CHANGELOG.org, newest first, one entry per shipped change.
