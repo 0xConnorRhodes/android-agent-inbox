@@ -1,4 +1,4 @@
-* Settings import and Test connection for the server settings
+* Settings import and Test connection for the server settings (v28)
 
 First setup no longer means typing the API base URL and key by hand.
 The settings screen gains an Import settings section at the top: pick
