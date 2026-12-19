@@ -8,6 +8,13 @@ import com.connor.agentinbox.data.InboxRepository
 
 class InboxApp : Application() {
     val repo: InboxRepository by lazy { InboxRepository(this) }
+
+    /** A settings bundle opened from outside (the synced settings
+     *  folder): MainActivity captures the VIEW intent here, the inbox
+     *  screen opens Settings with the file preloaded, and the import
+     *  section takes it with one approval tap, then this clears. */
+    val pendingImportUri = androidx.compose.runtime.mutableStateOf<android.net.Uri?>(null)
+    val settingsStore by lazy { com.connor.agentinbox.data.SettingsStore(this) }
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.DEBUG) {

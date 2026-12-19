@@ -31,6 +31,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         openItemId = extractItemId(intent)
+        // A settings bundle opened from the synced settings folder (a
+        // VIEW intent for a JSON file): park it for the settings
+        // screen, which the inbox opens for the one approval tap.
+        if (intent?.action == android.content.Intent.ACTION_VIEW &&
+            intent.type == "application/json"
+        ) {
+            intent.data?.let { (application as InboxApp).pendingImportUri.value = it }
+        }
         PushRegistrar.register(this)
         PushRegistrar.shipSavedEndpoint(this)
         setContent {

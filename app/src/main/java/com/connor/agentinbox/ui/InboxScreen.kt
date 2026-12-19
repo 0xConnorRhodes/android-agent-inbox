@@ -129,9 +129,22 @@ fun InboxScreen(vm: InboxViewModel, list: ListUiState, detail: DetailUiState?, o
     LaunchedEffect(vm) { vm.messages.collect { snack.showSnackbar(it) } }
     LaunchedEffect(openItemId) { if (openItemId != null) vm.open(openItemId) }
     var showSettings by remember { mutableStateOf(false) }
+    // A bundle opened from outside opens the settings form once.
+    val app = LocalContext.current as com.connor.agentinbox.InboxApp
+    val pendingImport = app.pendingImportUri.value?.toString()
+    LaunchedEffect(pendingImport) {
+        if (pendingImport != null) showSettings = true
+    }
     if (showSettings) {
         androidx.activity.compose.BackHandler { showSettings = false; vm.refresh() }
-        SettingsScreen(current = settings, onSave = { baseUrl, apiKey, dictationUrl, dictationToken -> vm.saveSettings(baseUrl, apiKey, dictationUrl, dictationToken) }, onBack = { showSettings = false; vm.refresh() })
+        SettingsScreen(
+            current = settings,
+            pendingImportUri = pendingImport,
+            settingsStore = app.settingsStore,
+            onImportConsumed = { app.pendingImportUri.value = null },
+            onSave = { baseUrl, apiKey, dictationUrl, dictationToken -> vm.saveSettings(baseUrl, apiKey, dictationUrl, dictationToken) },
+            onBack = { showSettings = false; vm.refresh() },
+        )
         return
     }
     if (detail != null) {

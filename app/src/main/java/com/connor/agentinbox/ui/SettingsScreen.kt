@@ -45,6 +45,9 @@ fun SettingsScreen(
     current: InboxSettings,
     onSave: (baseUrl: String, apiKey: String, dictationUrl: String, dictationToken: String) -> Unit,
     onBack: () -> Unit,
+    pendingImportUri: String? = null,
+    settingsStore: com.connor.agentinbox.data.SettingsStore? = null,
+    onImportConsumed: () -> Unit = {},
 ) {
     var baseUrl by remember { mutableStateOf(current.baseUrl) }
     var apiKey by remember { mutableStateOf(current.apiKey) }
@@ -71,6 +74,22 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            settingsStore?.let { store ->
+                ImportSection(
+                    store = store,
+                    pendingUri = pendingImportUri,
+                    onApplied = {
+                        onImportConsumed()
+                        onSave(
+                            store.settings.value.baseUrl,
+                            store.settings.value.apiKey,
+                            store.settings.value.dictationUrl,
+                            store.settings.value.dictationToken,
+                        )
+                    },
+                )
+            }
+
             Text("Inbox server", style = MaterialTheme.typography.titleMedium)
             Text(
                 "The Agent Inbox API base URL and its key. The list stays " +
