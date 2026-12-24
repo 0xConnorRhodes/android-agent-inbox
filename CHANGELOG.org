@@ -105,11 +105,11 @@ the past revision.
 
 * Agent Inbox: Agent reply note shown with the updated item (v12)
 
-When agent revises an item in response to Connor's reply, the
+When agent revises an item in response to the user's reply, the
 item now carries her concise note about what she did (the API's
 `note` and `revised_at` for the current revision, plus a
 `revision_history` of past revisions, each with its own note).
-The detail screen shows, in order, Connor's latest reply,
+The detail screen shows, in order, the latest reply,
 agent note in a distinct card labeled "Agent reply" (long
 notes collapse behind Show more), and then the updated body. A
 History section below lists past revisions newest first, each
@@ -171,7 +171,7 @@ screen.
 
 Selecting a passage in an item's body now shows a selection
 toolbar with Copy, Select all, and Add comment. Add comment opens
-the comment editor as a bottom sheet right where Connor is
+the comment editor as a bottom sheet right where the reader is
 reading: the quoted passage (truncated for display when long),
 the quick chips, and a focused comment field with the keyboard
 up. Add saves the pending comment and returns to the same scroll
